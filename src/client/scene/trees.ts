@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { Tree } from "../../shared/world/town.ts";
 
 /** Pictures in the tree sheet: four across. Width over height of each. */
-const SHEET = 4;
+const SHEET = 4, WIDTH = [0.44, 0.44, 0.7, 1.15];
 
 /** Trees as crossed pictures of real tree models, in squares of 200 m. */
 export function treeMeshes(trees: Tree[], picture: THREE.Texture) {
@@ -39,8 +39,8 @@ export function treeMeshes(trees: Tree[], picture: THREE.Texture) {
     const g = cross.clone(), which = new Float32Array(list.length * 2);
     const mesh = new THREE.InstancedMesh(g, material, list.length);
     list.forEach((t, k) => {
-      const firs = t.kind === 0, wide = firs ? 0.62 : 1.02;
-      which[k * 2] = (firs ? 0 : 2) + (Math.floor(t.turn * 100) % 2);
+      const firs = t.kind === 0, rare = Math.floor(t.turn * 100) % 4 === 0, one = firs ? (rare ? 0 : 1) : rare ? 3 : 2, wide = WIDTH[one] * (firs ? 1.25 : 1);
+      which[k * 2] = one;
       mesh.setMatrixAt(k, m.compose(new THREE.Vector3(t.x, t.y, t.z), q.setFromAxisAngle(up, t.turn), new THREE.Vector3(t.size * wide, t.size * (firs ? 1.25 : 1), t.size * wide)));
       mesh.setColorAt(k, tint.setHSL(0.2 + (t.turn % 0.1), 0.18, 0.74 + (t.size % 1) * 0.2));
     });

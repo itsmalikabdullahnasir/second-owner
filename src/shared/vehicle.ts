@@ -133,6 +133,8 @@ export interface Wheel {
   z: number;
   fx: number;
   fy: number;
+  /** Where it touches the ground, in the world. */
+  at: Vec;
 }
 
 export interface Car {
@@ -171,7 +173,7 @@ const G = 9.81;
 const RPM = 60 / (2 * Math.PI);
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 
-const newWheel = (): Wheel => ({ spin: 0, angle: 0, steer: 0, squeeze: 0, load: 0, slip: 0, slide: 0, strain: 0, onGround: false, surface: "asphalt", heat: 45, x: 0, y: 0, z: 0, fx: 0, fy: 0 });
+const newWheel = (): Wheel => ({ spin: 0, angle: 0, steer: 0, squeeze: 0, load: 0, slip: 0, slide: 0, strain: 0, onGround: false, surface: "asphalt", heat: 45, x: 0, y: 0, z: 0, fx: 0, fy: 0, at: [0, 0, 0] });
 
 export function newCar(spec: Spec, harm: Harm = NO_HARM()): Car {
   return { spec, wheels: [newWheel(), newWheel(), newWheel(), newWheel()], engine: spec.idle / RPM, gear: 1, shifting: 0, wanted: 1, lastShift: 0, locked: false, boost: 0, temperature: 80, harm, running: true, load: 0, limiter: false, time: 0 };
@@ -335,6 +337,7 @@ export function stepCar(car: Car, body: Body, input: Controls, help: Helpers, gr
     w.load = w.onGround ? Math.max(0, load) : 0;
     w.squeeze = squeeze;
     w.surface = g.surface;
+    w.at[0] = cx; w.at[1] = g.y; w.at[2] = cz;
   }
   for (const [i, j, axle] of [[0, 1, 0], [2, 3, 1]] as const) {
     const roll = (gap[i] - gap[j]) * s.bar[axle];

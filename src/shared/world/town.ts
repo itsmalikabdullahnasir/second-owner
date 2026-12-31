@@ -1,5 +1,5 @@
 import type { Block } from "../sim.ts";
-import { edgeAt, heightAt, inside, noise, type Land } from "./land.ts";
+import { bilinear, edgeAt, heightAt, inside, noise, type Land } from "./land.ts";
 import { AREAS, type P } from "./layout.ts";
 
 export type Look = "plaster" | "brick" | "redbrick" | "tin" | "wood" | "concrete";
@@ -15,7 +15,10 @@ export interface House {
   seed: number;
 }
 export interface Tree { x: number; z: number; y: number; size: number; kind: number; turn: number }
-export interface Post { x: number; z: number; y: number; turn: number; kind: "lamp" | "bollard" | "pole" | "cone" | "bale" | "tyres" }
+export interface Post { x: number; z: number; y: number; turn: number; kind: Prop; seed: number }
+export type Prop = "lamp" | "bollard" | "pole" | "tyres" | "crates" | "barrel" | "pots" | "boat" | "bench" | "bin" | "phone" | "bale" | "sign" | "wallbit" | "rubble" | "mast";
+/** Half width, half height and half length of the props that stop a car; the third says how heavy the loose ones are. */
+const SOLID: Partial<Record<Prop, [number, number, number]>> = { bollard: [0.18, 0.35, 0.18], tyres: [0.55, 0.45, 0.55], crates: [0.9, 0.7, 0.7], barrel: [0.3, 0.45, 0.3], pots: [0.7, 0.4, 0.5], boat: [1.15, 1.1, 3.1], bench: [0.8, 0.4, 0.3], bin: [0.3, 0.5, 0.3], phone: [0.45, 1.2, 0.45], bale: [0.75, 0.75, 0.75], sign: [0.06, 1, 0.06], wallbit: [1.55, 0.6, 0.2], rubble: [1.2, 0.6, 1], mast: [0.2, 3, 0.2] };
 export interface Rail { points: P[]; kind: "guard" | "wall" | "fence" }
 
 export interface Town { houses: House[]; trees: Tree[]; posts: Post[]; rails: Rail[]; blocks: Block[] }
@@ -40,14 +43,14 @@ export function buildTown(land: Land): Town {
     const c = Math.cos(h.turn), s = Math.sin(h.turn), a = h.w / 2 + grow, b = h.d / 2 + grow;
     return [[-a, -b], [a, -b], [a, b], [-a, b]].map(([u, v]) => [h.x + u * c + v * s, h.z - u * s + v * c] as P);
   };
-  const free = (h: { x: number; z: number; turn: number; w: number; d: number }, clear: number) => {
+  const free = (h: { x: number; z: number; turn: number; w: number; d: number }, clear: number, gap = (x: number, z: number) => roadGap(land, x, z)) => {
     const grid: P[] = [];
     for (let u = -1; u <= 1; u += 0.25) for (const v of [-1, -0.5, 0, 0.5, 1]) {
       const c = Math.cos(h.turn), s = Math.sin(h.turn), a = (u * h.w) / 2, b = (v * h.d) / 2;
       grid.push([h.x + a * c + b * s, h.z - a * s + b * c]);
     }
-    for (const [x, z] of grid) if (roadGap(land, x, z) < clear) return false;
-    const mine = corners(h, 0.15);
+    for (const [x, z] of grid) if (gap(x, z) < clear) return false;
+    const mine = corners(h, 0);
     for (const o of houses) {
       if (Math.hypot(o.x - h.x, o.z - h.z) > (o.w + o.d + h.w + h.d) / 2) continue;
       const other = corners(o);
@@ -55,10 +58,11 @@ export function buildTown(land: Land): Town {
     }
     return true;
   };
+  const onlyRoads = (x: number, z: number) => bilinear(land.roadEdge, x, z);
   const add = (plan: Omit<House, "y" | "seed">) => {
     const h = { ...plan };
     // Never on a road: step aside in growing circles until there is room.
-    if (h.kind !== "container" && h.kind !== "garage") for (let k = 0; k < 160 && !free(h, 1.5); k++) { const a = k * 2.4, d = 1 + k * 0.35; h.x = plan.x + Math.cos(a) * d; h.z = plan.z + Math.sin(a) * d; }
+    if (h.kind !== "container" && h.kind !== "garage") for (let k = 0; k < 160 && !free(h, 1.5, onlyRoads); k++) { const a = k * 2.4, d = 1 + k * 0.35; h.x = plan.x + Math.cos(a) * d; h.z = plan.z + Math.sin(a) * d; }
     const ys = [...corners(h), [h.x, h.z] as P].map(([x, z]) => heightAt(land, x, z));
     const y = Math.max(...ys), low = Math.min(...ys);
     const house = { ...h, y, seed: Math.floor(r() * 1e6) };
@@ -75,11 +79,10 @@ export function buildTown(land: Land): Town {
   for (const [id, chance, garden] of [["high", 0.97, 0], ["market", 0.95, 0], ["chandler", 0.95, 0], ["net", 0.92, 0], ["ring", 0.9, 0.6], ["foot", 0.3, 5], ["north", 0.22, 6]] as const) {
     const road = land.roads.find((q) => q.id === id)!;
     for (const side of [1, -1]) {
-      let s = 6;
-      while (s < road.count - 6) {
+      for (let s = 6; s < road.count - 6; s = Math.round(s)) {
         const town = inside(AREAS[0].outline, road.x[s], road.z[s]) < 6;
         if (id === "ring" && (!town || side === -1)) { s += 4; continue; }
-        const w = garden > 2 ? 9 + r() * 4 : 6.2 + r() * 5.5, d = 8 + r() * 3.5;
+        const w = garden > 2 ? 9 + r() * 4 : [5.96, 7.96, 7.96, 9.96][Math.floor(r() * 4)], d = 8 + r() * 3.5;
         const k = Math.min(road.count - 1, Math.round(s + w / 4));
         const off = road.plan.half + 1.9 + garden + d / 2;
         // left of the direction (dx, dz) is (dz, -dx)
@@ -90,8 +93,8 @@ export function buildTown(land: Land): Town {
         const h = { kind: shop ? "shop" : "house", x, z, turn, w, d, h: floors * 2.75 + 0.5, floors, look, tint: look === "plaster" ? pick(PLASTER) : 0xffffff, roof: pick(["tile", "tile", "slate"] as const) } as const;
         if (r() < chance && free(h, garden > 2 ? 3 : 1.5)) {
           add(h);
-          s += (w + (garden > 2 ? 12 + r() * 30 : r() < 0.15 ? 2.5 : 0.05)) / 2;
-        } else s += 2;
+          s += Math.round((w + (garden > 2 ? 12 + r() * 30 : r() < 0.1 ? 2 : 0)) / 2);
+        } else s += 1;
       }
     }
   }
@@ -114,15 +117,55 @@ export function buildTown(land: Land): Town {
   for (const [x, z, turn, w, d] of [[-520, 420, 0.3, 14, 9], [-585, 425, 0, 12, 8], [-660, 600, 0.5, 16, 9]] as const) add({ kind: "shed", x, z, turn, w, d, h: 5, floors: 1, look: "tin", tint: 0xa79a80, roof: "tin" });
   for (const [x, z, turn, w, d] of [[-160, 78, 0.6, 20, 11], [-205, 60, 0.6, 14, 9], [-246, 190, 1.5, 18, 10], [845, -330, 0.4, 13, 9], [-330, 380, 0.2, 17, 10], [830, 560, 0.5, 14, 9]] as const) add({ kind: "barn", x, z, turn, w, d, h: 4.4, floors: 1, look: "wood", tint: pick([0x9b8d78, 0x8a6a4c, 0x7f8078]), roof: "tin" });
 
+  // Small things that make a place: always beside the road, never on it.
+  const put = (kind: Prop, x: number, z: number, turn = r() * 6.28, room = 0.5) => {
+    if (onlyRoads(x, z) < room || houses.some((h) => Math.hypot(h.x - x, h.z - z) < (h.w + h.d) / 2 + 2 && inside(corners(h, 0.4), x, z) < 0)) return;
+    if (posts.some((p) => Math.hypot(p.x - x, p.z - z) < (kind === "wallbit" && p.kind === "wallbit" ? 1 : 1.4))) return;
+    const y = heightAt(land, x, z), s = SOLID[kind];
+    posts.push({ x, z, y, turn, kind, seed: Math.floor(r() * 1e5) });
+    if (s) blocks.push({ x, y: y + s[1], z, hx: s[0], hy: s[1], hz: s[2], turn });
+  };
+  for (let x = -248; x < 322; x += 5 + r() * 9) {
+    const near = r();
+    put(pick(["crates", "barrel", "pots", "pots", "crates", "barrel", "bench"] as Prop[]), x, near < 0.6 ? -600 - r() * 2 : -566 - r() * 8, r() * 0.6);
+    if (r() < 0.45) put("barrel", x + 1.6, -600.5 - r(), 0);
+  }
+  for (const [x, z, t] of [[-120, -592, 1.5], [-105, -590, 1.62], [60, -594, 1.45], [84, -593, 1.6], [232, -594, 1.5], [-222, -574, 0.2], [352, -540, 0.7]]) put("boat", x, z, t);
+  for (const [x, z] of [[-70, -556.4], [118, -555.8], [222, -555.5]]) { put("phone", x, z, 0); put("bin", x + 1.6, z, 0); put("bench", x - 2.4, z, Math.PI); }
+  for (const id of ["high", "market", "chandler", "net", "ring"]) {
+    const road = land.roads.find((q) => q.id === id)!;
+    for (let k = 10; k < road.count - 8; k += 9) {
+      if (inside(AREAS[0].outline, road.x[k], road.z[k]) > 4) continue;
+      const side = r() < 0.5 || id === "ring" ? 1 : -1, off = road.plan.half + 1.45;
+      const x = road.x[k] + road.dz[k] * off * side, z = road.z[k] - road.dx[k] * off * side, t = Math.atan2(-road.dz[k] * side, road.dx[k] * side);
+      put(pick(["bin", "bench", "barrel", "crates", "bin"] as Prop[]), x, z, t, 0.9);
+    }
+  }
+  for (const [x, z] of [[-9.5, -511], [-10.6, -512.6], [-9.8, -514], [10.5, -511]]) put(x > 0 ? "barrel" : "tyres", x, z);
+  // Stone walls along the lanes, as farmers build them.
+  for (const [id, side, a, b] of [["north", 1, 60, 330], ["north", -1, 90, 210], ["farm", 1, 20, 120], ["foot", -1, 20, 180], ["ring", 1, 640, 860], ["ring", 1, 1560, 1800], ["farm", -1, 180, 320]] as const) {
+    const road = land.roads.find((q) => q.id === id)!;
+    for (let k = a; k < Math.min(b, road.count - 2); k += 1.5) {
+      const i = Math.floor(k), f = k - i, off = road.plan.half + 3.4, x = (road.x[i] * (1 - f) + road.x[i + 1] * f) + road.dz[i] * off * side, z = (road.z[i] * (1 - f) + road.z[i + 1] * f) - road.dx[i] * off * side;
+      if (noise(k * 0.07, side * 3 + a) > 0.42 || roadGap(land, x, z) < 1.6) continue;
+      put("wallbit", x, z, Math.atan2(-road.dz[i], road.dx[i]), 1.6);
+    }
+  }
+  for (let k = 0; k < 26; k++) put("bale", -190 + r() * 120, 110 + r() * 120, undefined, 4);
+  for (let k = 0; k < 60; k++) { const a = r() * 6.28, d = 60 + r() * 30; put("rubble", -625 + Math.cos(a) * d, 590 + Math.sin(a) * d * 0.9, undefined, 2); }
+  for (const t of [0.08, 0.3, 0.52, 0.74, 0.94]) for (const s of [1, -1]) put("tyres", -850 + 450 * t + s * 21 * 0.68, -310 + 420 * t - s * 21 * 0.73);
+  put("mast", -300, -130, 0);
+
   // Trees where nobody drives and nobody lives.
-  for (let k = 0; k < 26000 && trees.length < 5200; k++) {
+  for (let k = 0; k < 30000 && trees.length < 6400; k++) {
     const x = (r() - 0.5) * 2000, z = -560 + r() * 1560, y = heightAt(land, x, z);
-    if (y < 3.4 || roadGap(land, x, z) < 6.5) continue;
+    const yard = inside(AREAS[0].outline, x, z) < 0;
+    if (y < 3.4 || (yard ? edgeAt(land, x, z) < 3 || r() < 0.55 : roadGap(land, x, z) < 6.5)) continue;
     const wood = noise(x * 0.006 + 7, z * 0.006) + noise(x * 0.02, z * 0.02 + 4) * 0.5 + (y > 24 ? 0.16 : -0.05);
     const airfield = Math.abs((x + 610) * 0.73 - (z + 130) * 0.68) < 210 && Math.abs((x + 610) * 0.68 + (z + 130) * 0.73) < 350;
-    if (airfield || wood < 0.12 + r() * 0.35 || Math.hypot(x + 625, z - 590) < 145) continue;
+    if (airfield || (!yard && wood < 0.12 + r() * 0.35) || Math.hypot(x + 625, z - 590) < 145) continue;
     if (houses.some((h) => Math.hypot(h.x - x, h.z - z) < (h.w + h.d) / 2 + 2)) continue;
-    trees.push({ x, z, y: y - 0.1, size: 6 + r() * 7, kind: y > 30 || noise(x * 0.01, z * 0.01) > 0.1 ? 0 : 1, turn: r() * 6.28 });
+    trees.push({ x, z, y: y - 0.1, size: yard ? 4 + r() * 3 : 6 + r() * 7, kind: yard ? 1 : y > 30 || noise(x * 0.01, z * 0.01) > 0.1 ? 0 : 1, turn: r() * 6.28 });
     blocks.push({ x, y: y + 1.5, z, hx: 0.22, hy: 1.8, hz: 0.22, turn: 0 });
   }
 
@@ -136,11 +179,11 @@ export function buildTown(land: Land): Town {
       const x = road.x[k] + road.dz[k] * off * sd, z = road.z[k] - road.dx[k] * off * sd;
       if (roadGap(land, x, z) < 0.7 || houses.some((h) => inside(corners(h, 0.3), x, z) < 0)) continue;
       const y = heightAt(land, x, z);
-      posts.push({ x, z, y, turn: Math.atan2(-road.dz[k] * sd, road.dx[k] * sd), kind: town ? "lamp" : "pole" });
+      posts.push({ x, z, y, turn: Math.atan2(-road.dz[k] * sd, road.dx[k] * sd), kind: town ? "lamp" : "pole", seed: 0 });
       blocks.push({ x, y: y + 2, z, hx: 0.09, hy: 2.4, hz: 0.09, turn: 0 });
     }
   }
-  for (let x = -245; x < 325; x += 9) posts.push({ x, z: -604.6, y: 2.4, turn: 0, kind: "bollard" });
+  for (let x = -245; x < 325; x += 9) posts.push({ x, z: -604.6, y: 2.4, turn: 0, kind: "bollard", seed: 0 });
 
   // Rails where the land falls away beside the road, and along the quay.
   for (const id of ["ring", "beacon"]) {

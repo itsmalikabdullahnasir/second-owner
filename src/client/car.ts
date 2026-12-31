@@ -15,6 +15,8 @@ export interface CarModel {
   root: THREE.Group;
   parts: Map<string, THREE.Group>;
   wheels: THREE.Group[];
+  /** The eyes of the driver. */
+  eye: THREE.Vector3;
   paint: ReturnType<typeof carPaint>;
   materials: Record<string, THREE.Material>;
 }
@@ -76,5 +78,6 @@ export async function buildCar(body: string, coat: Coat, rim = "steel", level = 
     wheels.push(w);
     root.add(w);
   }
-  return { root, parts, wheels, paint, materials };
+  const d = (file.userData.driver as number[]) ?? [-0.12, 0.35, 1.12];
+  return { root, parts, wheels, eye: new THREE.Vector3(d[1], d[2], d[0]), paint, materials };
 }

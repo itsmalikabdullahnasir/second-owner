@@ -93,7 +93,7 @@ export function kitMaterial(colour: THREE.DataArrayTexture, shape: THREE.DataArr
           tileN = texture( tileShape, at ).rgb; tileR = clamp( tileN.b * vKit.y * 1.1, 0., 1. );
           // Painted plaster and tin take the colour of the paint, not of the photograph.
           float grey = dot( t, vec3( .3, .59, .11 ) );
-          diffuseColor.rgb *= vKit.x < .5 || vKit.x > 4.5 ? mix( vec3( grey * 1.55 ), t * 1.3, .25 ) : t * 1.15;
+          diffuseColor.rgb *= vKit.x < .5 || vKit.x > 4.5 ? mix( vec3( grey * 1.9 ), t * 1.5, .25 ) : vKit.x > 6.5 ? t * 2.2 : t * 1.25;
         }
         tileR = mix( tileR, tileR * .5, wet * .7 );
         diffuseColor.rgb *= mix( 1., .72, wet );`)

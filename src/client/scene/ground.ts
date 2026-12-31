@@ -8,21 +8,23 @@ export interface Weather { wet: { value: number }; time: { value: number }; nigh
 
 /** What the GPU knows about the land: height; slope, distance to the road and puddles; surface. Pure data, made in a worker. */
 export function landTextures(land: Land) {
-  const height = new Float32Array(N * N), shape = new Uint16Array(N * N * 4), kind = new Uint8Array(N * N * 4);
+  const height = new Float32Array(N * N), shape = new Uint16Array(N * N * 4), kind = new Uint8Array(N * N * 4), soft = new Uint8Array(N * N * 4);
   const ground = groundOf(land), p: GroundPoint = { y: 0, nx: 0, ny: 1, nz: 0, surface: "grass", water: 0 };
-  const half = THREE.DataUtils.toHalfFloat;
+  const half = THREE.DataUtils.toHalfFloat, near = (v: number) => half(Math.max(-20, Math.min(20, v)));
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const at = j * N + i, x = i * CELL - SIZE / 2, z = j * CELL - SIZE / 2;
     ground(x, z, p);
     height[at] = p.y;
     shape[at * 4] = half(p.nx);
     shape[at * 4 + 1] = half(p.nz);
-    shape[at * 4 + 2] = half(Math.max(-20, Math.min(20, land.edge[at])));
-    shape[at * 4 + 3] = half(puddle(x, z));
-    kind[at * 4] = land.kind[at];
-    kind[at * 4 + 1] = Math.max(0, Math.min(255, (noise(x * 0.012, z * 0.012) * 0.6 + noise(x * 0.05, z * 0.05) * 0.4) * 160 + 128));
+    shape[at * 4 + 2] = near(land.roadEdge[at]);
+    shape[at * 4 + 3] = near(land.areaEdge[at]);
+    kind[at * 4] = land.roadKind[at];
+    kind[at * 4 + 1] = land.areaKind[at];
+    soft[at * 4] = puddle(x, z) * 255;
+    soft[at * 4 + 1] = Math.max(0, Math.min(255, (noise(x * 0.012, z * 0.012) * 0.6 + noise(x * 0.05, z * 0.05) * 0.4) * 160 + 128));
   }
-  return { height, shape, kind };
+  return { height, shape, kind, soft };
 }
 export type LandData = ReturnType<typeof landTextures>;
 
@@ -33,6 +35,7 @@ export const NOISE_GLSL = `
 export class GroundView {
   group = new THREE.Group();
   material: THREE.MeshStandardMaterial;
+  uniforms: Record<string, THREE.IUniform>;
   private levels: { mesh: THREE.InstancedMesh; stride: number }[] = [];
   private frustum = new THREE.Frustum();
   private box = new THREE.Box3();
@@ -46,10 +49,11 @@ export class GroundView {
       t.needsUpdate = true;
       return t;
     };
-    const uniforms = {
+    const uniforms = this.uniforms = {
       heights: { value: tex(data.height, THREE.FloatType, THREE.RedFormat, THREE.NearestFilter) },
       shapes: { value: tex(data.shape, THREE.HalfFloatType, THREE.RGBAFormat, THREE.LinearFilter) },
       kinds: { value: tex(data.kind, THREE.UnsignedByteType, THREE.RGBAFormat, THREE.NearestFilter) },
+      softs: { value: tex(data.soft, THREE.UnsignedByteType, THREE.RGBAFormat, THREE.LinearFilter) },
       tileColour: { value: colour }, tileShape: { value: shape }, wet: weather.wet, time: weather.time,
     };
     const m = (this.material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }));
@@ -69,7 +73,7 @@ export class GroundView {
         .replace("#include <common>", `#include <common>
           precision highp sampler2DArray;
           varying vec3 vWorld;
-          uniform sampler2D shapes, kinds; uniform sampler2DArray tileColour, tileShape; uniform float wet, time;
+          uniform sampler2D shapes, kinds, softs; uniform sampler2DArray tileColour, tileShape; uniform float wet, time;
           ${NOISE_GLSL}
           vec3 landNormal; float puddles; float landRough;
           // One tile at two scales, so that the eye finds no pattern.
@@ -84,44 +88,58 @@ export class GroundView {
           vec2 cell = ( vWorld.xz + ${SIZE / 2}. ) / ${CELL}. + .5;
           vec4 S = texture2D( shapes, cell / ${N}. );
           vec4 K = texelFetch( kinds, ivec2( cell ), 0 );
+          vec4 O = texture2D( softs, cell / ${N}. );
           landNormal = normalize( vec3( S.x, sqrt( max( .05, 1. - dot( S.xy, S.xy ) ) ), S.y ) );
           float dist = length( cameraPosition - vWorld );
-          float far = clamp( .32 + smoothstep( 12., 90., dist ) * .5, 0., 1. );
+          float far = clamp( .3 + smoothstep( 12., 90., dist ) * .5, 0., 1. );
           float grain = soft( vWorld.xz * 1.7 ) * .6 + soft( vWorld.xz * 6.3 ) * .4;
-          float broad = K.g;
-          int road = int( K.r * 255. + .5 );
-          float edge = S.z;
-          float ragged = road == 4 || road == 5 ? 1.2 : road == 1 ? .28 : .1;
-          float onRoad = 1. - smoothstep( -.12, .12, edge + ( grain - .5 ) * ragged );
-          float verge = ( 1. - onRoad ) * ( 1. - smoothstep( .3, 1.6, edge + ( grain - .5 ) * 1.4 ) );
+          float broad = O.g, line = .02 + dist * .0012;
+          int road = int( K.r * 255. + .5 ), area = int( K.g * 255. + .5 );
+          float ragged = road == 4 || road == 5 ? 1.2 : 0.;
+          float inArea = 1. - smoothstep( - line, line, S.w + ( grain - .5 ) * .1 );
+          if ( road == 1 ) ragged = .3 * ( 1. - inArea );
+          float edge = S.z + ( grain - .5 ) * ragged;
+          float onRoad = 1. - smoothstep( - line, line, edge );
+          float paved = inArea * ( 1. - onRoad );
+          float wild = ( 1. - onRoad ) * ( 1. - inArea );
+          float verge = wild * ( 1. - smoothstep( .3, 1.6, min( edge, S.w ) + ( grain - .5 ) * 1.4 ) );
           float steep = 1. - landNormal.y;
-          float rock = smoothstep( .13, .26, steep + ( grain - .5 ) * .1 ) * ( 1. - onRoad );
-          float beach = ( 1. - smoothstep( 2.6, 3.6, vWorld.y + ( broad - .5 ) * 1.2 + ( grain - .5 ) * .4 ) ) * ( 1. - step( -430., vWorld.z ) ) * ( 1. - onRoad );
+          float rock = smoothstep( .13, .26, steep + ( grain - .5 ) * .1 ) * wild;
+          float beach = ( 1. - smoothstep( 2.6, 3.6, vWorld.y + ( broad - .5 ) * 1.2 + ( grain - .5 ) * .4 ) ) * ( 1. - step( -430., vWorld.z ) ) * wild * ( 1. - rock );
           float dry = smoothstep( .45, .75, broad + ( grain - .5 ) * .5 );
-          float open = max( 0., 1. - onRoad - verge );
+          float open = max( 0., wild - max( verge, max( rock, beach ) ) );
           vec3 c = vec3( 0. ), n = vec3( 0. );
-          float w5 = beach * ( 1. - rock ), w6 = rock, rest = max( 0., 1. - w5 - w6 );
-          tile( 5., 3., w5 * ( 1. - onRoad ), far, c, n );
-          tile( 6., 7., w6, far, c, n );
-          tile( 0., 2.6, open * rest * ( 1. - dry ), far, c, n );
-          tile( 7., 3., open * rest * dry, far, c, n );
-          tile( 4., 3.2, verge * rest + ( road == 4 ? onRoad : 0. ), far, c, n );
-          tile( 5., 3., road == 5 ? onRoad : 0., far, c, n );
-          float asphalt = road == 1 ? onRoad : 0., concrete = road == 2 ? onRoad : 0.;
+          float asphalt = road == 1 ? onRoad : 0.;
+          float concrete = ( road == 2 ? onRoad : 0. ) + ( area == 2 ? paved : 0. );
+          float cobbles = ( road == 3 ? onRoad : 0. ) + ( area == 3 ? paved : 0. );
+          float gravel = max( 0., verge - max( rock, beach ) ) + ( road == 4 ? onRoad : 0. ) + ( area == 4 ? paved : 0. );
+          tile( 5., 3., beach + ( road == 5 ? onRoad : 0. ), far, c, n );
+          tile( 6., 7., rock, far, c, n );
+          tile( 0., 2.6, open * ( 1. - dry ), far, c, n );
+          tile( 7., 3., open * dry, far, c, n );
+          tile( 4., 3.2, gravel, far, c, n );
           tile( 1., 3.4, asphalt, far, c, n );
-          tile( 2., 4., concrete, far, c, n );
-          tile( 3., 2.6, road == 3 ? onRoad : 0., far * .6, c, n );
-          c /= max( .4, 1. ); 
+          tile( 2., 3.2, concrete, far * .5, c, n );
+          tile( 3., 2.6, cobbles, far * .5, c, n );
           // Grass is never one green, asphalt is patched and polished by tyres.
-          c = mix( c, c * mix( vec3( .78, .82, .62 ), vec3( 1.02, .98, .8 ), broad ), open * rest );
-          float patchy = soft( vWorld.xz * .13 ) * .5 + soft( vWorld.xz * .5 ) * .3;
-          c = mix( c, c * ( .62 + patchy * .55 ), asphalt );
-          c = mix( c, c * ( .72 + patchy * .5 ), concrete );
-          float inner = -edge;
+          c = mix( c, c * mix( vec3( .50, .78, .30 ), vec3( .62, .72, .38 ), clamp( broad * .8 + grain * .35, 0., 1. ) ), open );
+          c = mix( c, c * vec3( .92, 1.28, 1.62 ), gravel );
+          c = mix( c, c * vec3( .8, .85, .86 ), rock );
+          float patchy = soft( vWorld.xz * .13 ) * .5 + soft( vWorld.xz * .5 ) * .3 + grain * .2;
+          c = mix( c, c * ( .85 + patchy * .7 ), asphalt );
+          c = mix( c, c * mix( vec3( .58, .63, .67 ), vec3( .92, .97, 1. ), patchy ), concrete );
+          c = mix( c, c * ( .7 + patchy * .5 ), cobbles );
+          // Oil in the middle of the lanes, dirt in the gutter, kerb stones where the road meets the paving.
+          float inner = - S.z;
+          c *= 1. - onRoad * .16 * smoothstep( .5, .8, soft( vWorld.xz * .35 + 9. ) );
+          c *= 1. - .35 * onRoad * inArea * ( 1. - smoothstep( .0, .5, inner ) );
+          float kerb = inArea * smoothstep( - line, line, S.z ) * ( 1. - smoothstep( .2, .2 + line, S.z ) ) * ( road == 1 || road == 3 ? 1. : 0. );
+          c = mix( c, vec3( .36, .35, .33 ) * ( .8 + grain * .4 ), kerb * .85 );
+          c *= 1. - .5 * inArea * ( 1. - smoothstep( .0, .06 + line, abs( S.z ) ) ) * ( road == 1 || road == 3 ? 1. : 0. );
           float paintWear = smoothstep( .2, .55, grain + .15 );
-          c = mix( c, vec3( .62, .6, .55 ), asphalt * ( 1. - smoothstep( .05, .075, abs( inner - .32 ) ) ) * paintWear * .75 );
-          puddles = clamp( S.w + ( soft( vWorld.xz * .9 ) - .5 ) * .5, 0., 1. );
-          float hard = asphalt + concrete + ( road == 3 ? onRoad : 0. );
+          c = mix( c, vec3( .6, .58, .53 ), asphalt * ( 1. - smoothstep( .05, .05 + line, abs( inner - .32 ) ) ) * paintWear * .75 );
+          puddles = clamp( O.r + ( soft( vWorld.xz * .9 ) - .5 ) * .5, 0., 1. );
+          float hard = clamp( asphalt + concrete + cobbles, 0., 1. );
           float water = clamp( wet * 1.4 - .4 + puddles * wet * 1.2, 0., 1. ) * hard;
           float standing = smoothstep( .55, .8, puddles * wet * 1.35 ) * hard * step( .97, landNormal.y );
           float damp = wet * mix( .75, 1., hard );

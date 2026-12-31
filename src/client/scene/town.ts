@@ -130,6 +130,39 @@ function house(k: Kit, b: House, base: number) {
   }
 }
 
+type V3 = [number, number, number];
+function prop(k: Kit, kind: string, r: () => number) {
+  const wood: Mat = { layer: WALL.wood, tint: [0xc8b08a, 0xb39a78, 0x9a9488][Math.floor(r() * 3)], size: 1.1 }, plain = (tint: number, rough = 0.7, metal = 0): Mat => ({ layer: -1, tint, rough, metal });
+  if (kind === "crates") { k.box(-0.4, 0.35, 0, 0.42, 0.35, 0.42, wood, "d"); if (r() < 0.8) k.box(0.5, 0.3, 0.1, 0.38, 0.3, 0.38, wood, "d"); if (r() < 0.6) k.box(-0.3, 1.02, 0.02, 0.36, 0.32, 0.36, wood, "d"); }
+  else if (kind === "barrel") {
+    const m = plain([0x2f5568, 0xa33a2c, 0x55694a, 0xb98a2f, 0x3a4046][Math.floor(r() * 5)], 0.55, 0.3);
+    k.pipe(0, 0, 0.88, 0, 0.29, m, 14); for (const y of [0.29, 0.58]) k.pipe(0, y - 0.015, y + 0.015, 0, 0.305, m, 14);
+    k.face(Array.from({ length: 14 }, (_, q) => [Math.sin((q / 14) * 6.283) * 0.285, 0.86, Math.cos((q / 14) * 6.283) * 0.285] as V3), m);
+  } else if (kind === "pots") {
+    // Lobster pots with netting, piled up.
+    for (const [x, y, z] of [[-0.4, 0, 0], [0.4, 0, 0.1], [0, 0.42, 0]]) for (const e of [-0.3, 0, 0.3]) for (let a = 0; a < 6; a++) { const p = (q: number): V3 => [x + Math.cos((q / 6) * Math.PI) * 0.34, y + Math.sin((q / 6) * Math.PI) * 0.36 + 0.03, z + e]; const A = p(a), B = p(a + 1); k.box((A[0] + B[0]) / 2, (A[1] + B[1]) / 2, z + e, Math.abs(A[0] - B[0]) / 2 + 0.015, Math.abs(A[1] - B[1]) / 2 + 0.015, 0.015, wood); }
+    for (const [x, y, z] of [[-0.4, 0, 0], [0.4, 0, 0.1], [0, 0.42, 0]]) { k.box(x, y + 0.02, z, 0.35, 0.02, 0.33, wood); k.box(x, y + 0.17, z, 0.26, 0.14, 0.29, plain(0x2c4a3e, 0.95)); }
+    k.pipe(0.75, 0, 0.16, 0.5, 0.16, plain(0xe0662f, 0.5), 10, 0.1);
+  } else if (kind === "boat") {
+    // A clinker fishing boat on trestles.
+    const paint = plain([0x1f4d3f, 0x23405e, 0x8a2f24, 0xe8e2d0][Math.floor(r() * 4)], 0.45), below = plain(0x7a2f22, 0.8), L = 3.1, n = 10;
+    const at = (t: number, up: number): [number, number, number] => { const w = 1.1 * Math.pow(Math.sin(Math.min(1, (1 - t) * 1.15) * Math.PI * 0.5), 0.6) * (t < 0.12 ? 0.86 + t : 1), y = 0.55 + up * (0.95 + 0.4 * t * t) + (1 - up) * 0.25 * t * t * t; return [w * (0.12 + 0.88 * Math.pow(up, 0.55)), y, -L + 2 * L * t]; };
+    for (let i = 0; i < n; i++) for (let j = 0; j < 5; j++) { const a = at(i / n, j / 5), b = at((i + 1) / n, j / 5), c = at((i + 1) / n, (j + 1) / 5), d = at(i / n, (j + 1) / 5), m = j < 2 ? below : j === 4 ? FRAME : paint; k.face([a, d, c, b].reverse() as V3[], m); k.face([a, d, c, b].map(([x, y, z]) => [-x, y, z] as V3), m); k.face([a, d, c, b].map(([x, y, z]) => [x * 0.94, y, z] as V3), wood); k.face(([a, d, c, b].map(([x, y, z]) => [-x * 0.94, y, z] as V3)).reverse(), wood); }
+    const back = Array.from({ length: 6 }, (_, j) => at(0, j / 5)); k.face([...back, ...back.map(([x, y, z]) => [-x, y, z] as V3).reverse()].reverse(), paint);
+    k.box(0, 1.0, -0.3, 0.9, 0.03, 2.2, wood); k.box(0, 1.75, 0.6, 0.55, 0.6, 0.6, FRAME); k.box(0, 1.95, 1.21, 0.42, 0.24, 0.01, DARK); k.box(0, 2.38, 0.6, 0.65, 0.04, 0.7, paint); k.pipe(0, 2.4, 4.3, 0.2, 0.035, wood, 6);
+    for (const z of [-1.6, 1.4]) { k.box(0, 0.3, z, 0.8, 0.06, 0.08, wood); for (const x of [-0.6, 0.6]) k.box(x, 0.2, z, 0.05, 0.35, 0.05, wood); }
+  } else if (kind === "bench") { for (const z of [-0.12, 0.02, 0.16]) k.box(0, 0.45, z, 0.75, 0.02, 0.055, wood); for (const y of [0.62, 0.78]) k.box(0, y, -0.24, 0.75, 0.055, 0.02, wood); for (const x of [-0.6, 0.6]) { k.box(x, 0.22, 0, 0.03, 0.22, 0.2, IRON); k.box(x, 0.6, -0.26, 0.03, 0.26, 0.02, IRON); } }
+  else if (kind === "bin") { const m = plain(0x1f3a30, 0.5, 0.3); k.pipe(0, 0.08, 0.85, 0, 0.23, m, 12, 0.27); k.pipe(0, 0.85, 0.95, 0, 0.3, m, 12, 0.16); }
+  else if (kind === "phone") { const m = plain(0x8f2a20, 0.4); for (const x of [-0.42, 0.42]) for (const z of [-0.42, 0.42]) k.box(x, 1.15, z, 0.05, 1.15, 0.05, m); k.box(0, 2.35, 0, 0.5, 0.13, 0.5, m); k.box(0, 0.12, 0, 0.47, 0.12, 0.47, m); k.box(0, 1.2, 0, 0.4, 1.0, 0.4, { layer: -1, tint: 0x5a6a68, rough: 0.06, glow: 1.1 }); for (const y of [0.6, 1, 1.4, 1.8]) k.box(0, y, 0, 0.43, 0.015, 0.43, m); k.box(0, 2.3, 0, 0.36, 0.06, 0.515, { layer: -1, tint: 0xefe6d2, glow: 1.6 }); }
+  else if (kind === "tyres") { for (const [x, z] of [[-0.3, 0], [0.32, 0.12]]) for (let y = 0; y < 4 - (x > 0 ? 1 : 0); y++) { const m = plain(0x141414, 0.9); k.pipe(x + r() * 0.05, y * 0.2 + 0.02, y * 0.2 + 0.1, z, 0.27, m, 12, 0.31); k.pipe(x, y * 0.2 + 0.1, y * 0.2 + 0.19, z, 0.31, m, 12, 0.27); k.face(Array.from({ length: 12 }, (_, q) => [x + Math.sin((q / 12) * 6.283) * 0.28, y * 0.2 + 0.18, z + Math.cos((q / 12) * 6.283) * 0.28] as V3), m); } }
+  else if (kind === "bale") { const m = plain(0xb39a56, 1), n = 14; for (let q = 0; q < n; q++) { const a = (q / n) * 6.283, b = ((q + 1) / n) * 6.283; k.face([[-0.6, 0.72 + Math.cos(a) * 0.72, Math.sin(a) * 0.72], [-0.6, 0.72 + Math.cos(b) * 0.72, Math.sin(b) * 0.72], [0.6, 0.72 + Math.cos(b) * 0.72, Math.sin(b) * 0.72], [0.6, 0.72 + Math.cos(a) * 0.72, Math.sin(a) * 0.72]].reverse() as V3[], m); } for (const x of [-0.6, 0.6]) { const p = Array.from({ length: n }, (_, q) => [x, 0.72 + Math.cos((q / n) * 6.283) * 0.72, Math.sin((q / n) * 6.283) * 0.72] as V3); k.face(x > 0 ? p.reverse() : p, plain(0xc7ae68, 1)); } }
+  else if (kind === "wallbit") {
+    // Dry stone: courses of uneven blocks.
+    for (let y = 0; y < 4; y++) for (let x = -1.55; x < 1.5; ) { const w = 0.26 + r() * 0.36, h = 0.13; k.box(x + w / 2, y * 0.25 + 0.08, (r() - 0.5) * 0.05, w / 2 + 0.01, h, 0.2 - y * 0.02, { layer: WALL.concrete, tint: [0xb8b0a0, 0x9d978a, 0xc6bda9, 0x8b8880][Math.floor(r() * 4)], size: 0.9 }, "d"); x += w; }
+  } else if (kind === "rubble") { for (let q = 0; q < 9; q++) { const s = 0.15 + r() * 0.5; k.box((r() - 0.5) * 2, s * 0.6, (r() - 0.5) * 1.8, s, s * 0.7, s * (0.6 + r() * 0.6), { layer: WALL.concrete, tint: 0xb6a58c, size: 1 }, "d"); } }
+  else if (kind === "mast") { k.pipe(0, 0, 8, 0, 0.09, FRAME, 8, 0.05); for (let q = 0; q < 4; q++) k.pipe(0.35 + q * 0.42, 7.2 - q * 0.05, 7.8 - q * 0.12, 0, 0.26 - q * 0.04, plain(q % 2 ? 0xefe6d2 : 0xd8582f, 0.9), 8); }
+}
+
 export interface Lamp { x: number; y: number; z: number }
 
 /** The town as a few big meshes, one per square of 160 m, so that what is behind the camera costs nothing. */
@@ -160,7 +193,8 @@ export function townMeshes(town: Town, land: Land): { near: Map<string, Kit>; la
       k.pipe(0, 0, 7.4, 0, 0.13, wood, 6, 0.09);
       k.box(0, 6.8, 0, 0.9, 0.06, 0.06, wood);
       for (const x of [-0.8, -0.3, 0.3, 0.8]) k.pipe(x, 6.86, 7.02, 0, 0.035, { layer: -1, tint: 0x9fb8b0, rough: 0.2 }, 5);
-    } else if (p.kind === "bollard") {
+    } else if (p.kind !== "bollard") prop(k, p.kind, rng(p.seed + 1));
+    else {
       k.pipe(0, 0, 0.55, 0, 0.17, IRON, 8, 0.14);
       k.pipe(0, 0.55, 0.68, 0, 0.23, IRON, 8, 0.2);
       k.face(Array.from({ length: 8 }, (_, q) => [Math.sin((q / 8) * 6.283) * 0.2, 0.68, Math.cos((q / 8) * 6.283) * 0.2] as [number, number, number]), IRON);

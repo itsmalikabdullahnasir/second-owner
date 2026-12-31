@@ -3,6 +3,7 @@ import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { SIZE } from "../../shared/world/layout.ts";
 import type { Quality } from "../stage.ts";
 import { loadLayers } from "./arrays.ts";
+import { grassMesh } from "./grass.ts";
 import { GroundView, NOISE_GLSL, type Weather } from "./ground.ts";
 import { kitMaterial } from "./kit.ts";
 import type { Lamp } from "./town.ts";
@@ -19,8 +20,8 @@ export const buildWorld = () =>
 
 export interface SkyPlan { file: string; sun: [number, number, number]; colour: number; power: number; ambient: number; fog: number; fogColour: number; exposure: number; turn: number; warm: number; background: number }
 export const SKIES: Record<string, SkyPlan> = {
-  clear: { file: "clear", sun: [-0.52, 0.62, 0.35], colour: 0xfff0d8, power: 4.2, ambient: 0.85, fog: 0.00055, fogColour: 0xa9bccb, exposure: 0.82, turn: 0, warm: 0.6, background: 1 },
-  overcast: { file: "overcast", sun: [0.3, 0.9, 0.25], colour: 0xe6edf2, power: 0.75, ambient: 1, fog: 0.0011, fogColour: 0xaeb8bf, exposure: 0.85, turn: 0, warm: 0.25, background: 1 },
+  clear: { file: "clear", sun: [0.55, 0.74, 0.38], colour: 0xfff0d8, power: 6.4, ambient: 2.1, fog: 0.00042, fogColour: 0xa3b7c9, exposure: 1.32, turn: 0, warm: 0.6, background: 1 },
+  overcast: { file: "overcast", sun: [0.8, 0.5, 0.45], colour: 0xe6edf2, power: 1.1, ambient: 1.7, fog: 0.0008, fogColour: 0xaeb8bf, exposure: 1.3, turn: 0, warm: 0.25, background: 1 },
 };
 
 const hdr = new HDRLoader();
@@ -28,6 +29,13 @@ const skies = new Map<string, Promise<THREE.DataTexture>>();
 export const loadSky = (name: string) => {
   if (!skies.has(name)) skies.set(name, hdr.loadAsync(`/env/${name}.hdr`).then((t) => { t.mapping = THREE.EquirectangularReflectionMapping; return t; }));
   return skies.get(name)!;
+};
+
+/** The visible sky: a sharp ordinary picture, stored as the square root of light / 4. */
+const domes = new Map<string, Promise<THREE.Texture>>();
+const loadDome = (name: string) => {
+  if (!domes.has(name)) domes.set(name, new THREE.TextureLoader().loadAsync(`/env/${name}-sky.webp`).then((t) => { t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t; }));
+  return domes.get(name)!;
 };
 
 export class WorldView {
@@ -49,6 +57,7 @@ export class WorldView {
     v.lamps = b.lamps;
     v.ground = new GroundView(b.data, gc, gs, v.weather, quality.reach);
     v.scene.add(v.ground.group);
+    if (quality.grass) v.scene.add(grassMesh(v.ground.uniforms, quality.grass, quality.level === "high" ? 38 : 26));
     const walls = kitMaterial(wc, ws, v.weather);
     for (const k of b.kits) {
       const g = new THREE.BufferGeometry();
@@ -90,11 +99,12 @@ export class WorldView {
 
   async setSky(p: SkyPlan) {
     this.sky = p;
-    const t = await loadSky(p.file);
-    this.scene.environment = this.scene.background = t;
+    const [t, picture] = await Promise.all([loadSky(p.file), loadDome(p.file)]);
+    this.scene.environment = t;
+    this.scene.background = picture;
     this.scene.environmentRotation.y = this.scene.backgroundRotation.y = p.turn;
     this.scene.environmentIntensity = p.ambient;
-    this.scene.backgroundIntensity = p.background;
+    this.scene.backgroundIntensity = p.background * 4;
     this.scene.fog = new THREE.FogExp2(p.fogColour, p.fog);
     this.sun.color.set(p.colour);
     this.sun.intensity = p.power;

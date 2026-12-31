@@ -38,6 +38,9 @@ export function wild(x: number, z: number): number {
   // The airfield was levelled long ago.
   const level = step(150, 30, Math.max(Math.abs((x + 610) * 0.73 - (z + 130) * 0.68) - 190, Math.abs((x + 610) * 0.68 + (z + 130) * 0.73) - 330));
   y += (11 - y) * level;
+  // An island: cliffs in the north, west and east.
+  const rim = Math.min(1010 - Math.abs(x), 965 - z) + noise(x * 0.012 + 5, z * 0.012) * 26 + noise(x * 0.05, z * 0.05) * 7;
+  if (rim < 60) y = Math.min(y, rim < 0 ? -9 : -9 + (y + 9) * step(0, 16, rim) * (0.72 + 0.28 * step(10, 60, rim)));
   return y;
 }
 
@@ -115,6 +118,11 @@ export interface Land {
   edge: Float32Array;
   /** Surface of that road or area as an index of SURFACE_LIST. */
   kind: Uint8Array;
+  /** The same two, for roads alone and for paved areas alone: the picture draws one above the other. */
+  roadEdge: Float32Array;
+  roadKind: Uint8Array;
+  areaEdge: Float32Array;
+  areaKind: Uint8Array;
   /** Number of the road the cell belongs to, or 255. */
   owner: Uint8Array;
   roads: Road[];
@@ -122,6 +130,7 @@ export interface Land {
 
 export function buildLand(): Land {
   const height = new Float32Array(N * N), edge = new Float32Array(N * N).fill(40), kind = new Uint8Array(N * N), owner = new Uint8Array(N * N).fill(255);
+  const roadEdge = new Float32Array(N * N).fill(40), roadKind = new Uint8Array(N * N), areaEdge = new Float32Array(N * N).fill(40), areaKind = new Uint8Array(N * N);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) height[j * N + i] = wild(i * CELL - HALF, j * CELL - HALF);
   const plain = (x: number, z: number) => bilinear(height, x, z);
 
@@ -178,9 +187,11 @@ export function buildLand(): Land {
     }
     paint(cx, cz, reach, (x, z, at) => {
       const d = inside(a.outline, x, z);
+      if (d < areaEdge[at] || (d < 0 && !a.drape)) { areaEdge[at] = Math.min(d, areaEdge[at]); areaKind[at] = SURFACE_LIST.indexOf(a.surface); }
       if (a.drape) { if (d < edge[at]) { edge[at] = d; kind[at] = SURFACE_LIST.indexOf(a.surface); } return; }
       if (d < edge[at]) { edge[at] = d; kind[at] = SURFACE_LIST.indexOf(a.surface); }
-      const w = d < 1 ? 4 : Math.max(0, 1 - (d - 1) / 16) ** 2;
+      // At the quay the land ends at the wall.
+      const w = d < 1 ? 4 : a.level !== undefined && height[at] < 1.6 ? 0 : Math.max(0, 1 - (d - 1) / 16) ** 2;
       if (w > 0) { flat[at] += level * w; weight[at] += w; }
     });
   }
@@ -196,11 +207,23 @@ export function buildLand(): Land {
       // The more important road keeps its surface where two cross.
       if (e < edge[at] ? edge[at] >= 0 || owner[at] === 255 : e < 0 && owner[at] === 255) kind[at] = SURFACE_LIST.indexOf(r.plan.surface);
       edge[at] = Math.min(edge[at], e);
+      if (e < roadEdge[at]) { if (roadEdge[at] >= 0) roadKind[at] = SURFACE_LIST.indexOf(r.plan.surface); roadEdge[at] = e; }
       if (e < 0 && owner[at] === 255) owner[at] = index;
       const w = e < 1.5 ? 6 : Math.max(0, 1 - (e - 1.5) / 24) ** 3;
       if (w > 0) { flat[at] += y * w; weight[at] += w; }
     }
   });
+  // The town is paved along its streets; behind the houses there are gardens.
+  const town = AREAS.find((a) => a.drape)!, paving = SURFACE_LIST.indexOf(town.surface);
+  for (let at = 0; at < N * N; at++) {
+    if (areaKind[at] === paving && areaEdge[at] < 0 && roadEdge[at] > 7.5) {
+      const x = (at % N) * CELL - HALF, z = Math.floor(at / N) * CELL - HALF;
+      if (AREAS.some((a) => !a.drape && inside(a.outline, x, z) < 0)) continue;
+      areaEdge[at] = roadEdge[at] - 9;
+      edge[at] = Math.min(roadEdge[at], areaEdge[at]);
+      if (edge[at] >= 0) kind[at] = areaKind[at];
+    }
+  }
   for (let at = 0; at < N * N; at++) {
     const w = Math.min(1, weight[at]);
     if (w > 0) height[at] += (flat[at] / weight[at] - height[at]) * w;
@@ -213,10 +236,10 @@ export function buildLand(): Land {
       if (edge[at] < 4) height[at] = old[at] * 0.4 + (old[at - 1] + old[at + 1] + old[at - N] + old[at + N]) * 0.1 + (old[at - N - 1] + old[at - N + 1] + old[at + N - 1] + old[at + N + 1]) * 0.05;
     }
   }
-  return { height, edge, kind, owner, roads };
+  return { height, edge, kind, roadEdge, roadKind, areaEdge, areaKind, owner, roads };
 }
 
-function bilinear(a: Float32Array, x: number, z: number): number {
+export function bilinear(a: Float32Array, x: number, z: number): number {
   const u = Math.max(0, Math.min(N - 1.001, (x + HALF) / CELL)), v = Math.max(0, Math.min(N - 1.001, (z + HALF) / CELL));
   const i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, at = j * N + i;
   return (a[at] * (1 - f) + a[at + 1] * f) * (1 - g) + (a[at + N] * (1 - f) + a[at + N + 1] * f) * g;

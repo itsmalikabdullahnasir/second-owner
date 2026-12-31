@@ -13,5 +13,5 @@ const m = markings(land);
 const marks = { pos: m.getAttribute("position").array as Float32Array, nor: m.getAttribute("normal").array as Float32Array, index: new Uint32Array(m.index!.array) };
 const all = { land, town, data, kits, lamps, marks };
 export type Built = typeof all;
-const move: Transferable[] = [data.height.buffer, data.shape.buffer, data.kind.buffer, ...kits.flatMap((k) => [k.pos.buffer, k.nor.buffer, k.uv.buffer, k.col.buffer, k.data.buffer, k.index.buffer])] as Transferable[];
+const move: Transferable[] = [data.height.buffer, data.shape.buffer, data.kind.buffer, data.soft.buffer, ...kits.flatMap((k) => [k.pos.buffer, k.nor.buffer, k.uv.buffer, k.col.buffer, k.data.buffer, k.index.buffer])] as Transferable[];
 (self as unknown as { postMessage(v: unknown, t: Transferable[]): void }).postMessage(all, move);

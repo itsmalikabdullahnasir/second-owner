@@ -1,11 +1,11 @@
 import * as THREE from "three";
 
 export type Level = "low" | "medium" | "high";
-export interface Quality { level: Level; scale: number; samples: number; shadow: number; bloom: boolean; carLevel: number; reach: number; anisotropy: number; probe: number }
+export interface Quality { level: Level; scale: number; samples: number; shadow: number; bloom: boolean; carLevel: number; reach: number; anisotropy: number; probe: number; grass: number }
 export const QUALITY: Record<Level, Quality> = {
-  low: { level: "low", scale: 0.8, samples: 0, shadow: 1024, bloom: false, carLevel: 1, reach: 0.55, anisotropy: 2, probe: 0 },
-  medium: { level: "medium", scale: 1, samples: 4, shadow: 2048, bloom: true, carLevel: 0, reach: 0.8, anisotropy: 4, probe: 64 },
-  high: { level: "high", scale: 1, samples: 4, shadow: 4096, bloom: true, carLevel: 0, reach: 1.2, anisotropy: 8, probe: 128 },
+  low: { level: "low", scale: 0.8, samples: 0, shadow: 1024, bloom: false, carLevel: 1, reach: 0.55, anisotropy: 2, probe: 0, grass: 0 },
+  medium: { level: "medium", scale: 1, samples: 4, shadow: 2048, bloom: true, carLevel: 0, reach: 0.8, anisotropy: 4, probe: 64, grass: 6000 },
+  high: { level: "high", scale: 1, samples: 4, shadow: 4096, bloom: true, carLevel: 0, reach: 1.2, anisotropy: 8, probe: 128, grass: 16000 },
 };
 
 const pass = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) =>
