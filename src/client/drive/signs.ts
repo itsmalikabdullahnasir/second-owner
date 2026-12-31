@@ -41,10 +41,10 @@ export class Signs {
   /** Shows the line ahead: open marks while the speed fits, tight red ones where it does not. */
   update(k: number, speed: number, limit: Float32Array) {
     const l = this.line, t = this.track; if (!l || k < 0) return; const at = Math.floor(k); if (at === this.last && Math.random() < 0.7) return; this.last = at;
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), red = new THREE.Color(1.5, 0.12, 0.06), pale = new THREE.Color(0.55, 0.53, 0.45); let n = 0;
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), red = new THREE.Color(1.5, 0.12, 0.06), pale = new THREE.Color(1.15, 1.02, 0.72); let n = 0;
     for (let i = 2; i < 32 && n < 58; i++) {
       const j = t.closed ? (at + i) % t.count : at + i; if (j >= t.count - 1) break; const d = i * 4, reach = Math.sqrt(Math.max(0, speed * speed - 2 * 1.5 * d)), hot = reach > limit[j] * 1.04, next = (j + 1) % t.count;
-      for (const f of hot ? [0, 0.5] : i % 3 === 0 ? [0] : []) { const x = t.x[j] + (t.x[next] - t.x[j]) * f, z = t.z[j] + (t.z[next] - t.z[j]) * f, a = Math.atan2(t.dx[j], t.dz[j]), pitch = -Math.atan2(heightAt(this.land, x + t.dx[j], z + t.dz[j]) - heightAt(this.land, x - t.dx[j], z - t.dz[j]), 2); q.setFromEuler(e.set(pitch, a, 0, "YXZ")); m.compose(new THREE.Vector3(x, heightAt(this.land, x, z) + 0.05, z), q, new THREE.Vector3(hot ? 1.5 : 0.8, 1, hot ? 1 : 0.8)); l.setMatrixAt(n, m); l.setColorAt(n++, hot ? red : pale); }
+      for (const f of hot ? [0, 0.5] : i % 2 === 0 ? [0] : []) { const x = t.x[j] + (t.x[next] - t.x[j]) * f, z = t.z[j] + (t.z[next] - t.z[j]) * f, a = Math.atan2(t.dx[j], t.dz[j]), pitch = -Math.atan2(heightAt(this.land, x + t.dx[j], z + t.dz[j]) - heightAt(this.land, x - t.dx[j], z - t.dz[j]), 2); q.setFromEuler(e.set(pitch, a, 0, "YXZ")); m.compose(new THREE.Vector3(x, heightAt(this.land, x, z) + 0.06, z), q, new THREE.Vector3(hot ? 1.7 : 1.05, 1, hot ? 1.15 : 1.05)); l.setMatrixAt(n, m); l.setColorAt(n++, hot ? red : pale); }
     }
     l.count = n; l.instanceMatrix.needsUpdate = true; if (l.instanceColor) l.instanceColor.needsUpdate = true;
   }

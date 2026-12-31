@@ -97,8 +97,9 @@ export class Trip {
     if (p.kind === "race" && p.event.kind === "lap") {
       const e = p.event, race = new LapRace(this, buildTrack(this.land, e.place), e.laps, (r) => this.raceOver(e, r.place, r.time, 0, () => add(h("div"), table(r.table), r.best ? h("p", { class: "quiet" }, `Best lap ${clock(r.best)}`) : null))); this.mode = race;
       const list = fieldOf(e, s.day); say("Meeting the others");
-      for (const [k, o] of list.entries()) race.join(await this.other(o, e.grade), o.name, o.colour, k, o.nature);
-      race.join(this.drive.me, s.name, this.car!.coat.colour, list.length);
+      // In the lowest class nobody has to start at the very back.
+      const mine = e.grade === "D" ? Math.floor(list.length / 2) : list.length; for (const [k, o] of list.entries()) race.join(await this.other(o, e.grade), o.name, o.colour, k >= mine ? k + 1 : k, o.nature);
+      race.join(this.drive.me, s.name, this.car!.coat.colour, mine);
     } else if (p.kind === "race" && p.event.kind === "drift") {
       const e = p.event, g = DRIFTS.find((x) => x.id === e.place)!; this.mode = new DriftShow(this, pathTrack(this.land, g.id, g.name, g.points, g.half, true, 1, 1), g.half, e.marks!, (r) => this.raceOver(e, 1, 75, r.points, () => h("table", null, line("Best run", `${Math.round(r.best).toLocaleString("en-GB")}`), line("Mean angle", `${Math.round(r.angle)}°`))));
     } else if (p.kind === "race") {

@@ -1,9 +1,9 @@
-[hidden] { display: none !important; }
 @import "@fontsource/league-gothic/latin-400.css";
 @import "@fontsource/courier-prime/latin-400.css";
 @import "@fontsource/courier-prime/latin-700.css";
 @import "@fontsource/caveat/latin-500.css";
 @import "@fontsource/caveat/latin-700.css";
+[hidden] { display: none !important; }
 :root {
   --paper: #efe6d2; --shade: #ddd0b4; --ink: #22262b; --rule: #9db4c4; --red: #a3271f; --green: #1f4d3f; --cream: #f4ecd8; --tape: #e2cf9c; --steel: #3a4046; --faint: #5d5a50;
   --sign: "League Gothic", "Arial Narrow", Impact, sans-serif; --type: "Courier Prime", "Courier New", monospace; --hand: "Caveat", "Segoe Print", cursive;
