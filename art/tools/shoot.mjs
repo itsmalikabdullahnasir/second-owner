@@ -1,0 +1,7 @@
+// node art/tools/shoot.mjs out.jpg [WxH] query query … → one sheet with all views. Needs `npx vite --port 5180`.
+import { chromium } from "@playwright/test"; import sharp from "sharp";
+const [out, size, ...rest] = process.argv.slice(2); const [w, h] = size.split("x").map(Number);
+const b = await chromium.launch({ channel: "msedge", args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"] }); const cols = Number(process.env.COLS ?? 3);
+const shots = await Promise.all(rest.map(async (q) => { const p = await b.newPage({ viewport: { width: w, height: h } }); p.on("pageerror", (e) => console.log(q, e.message.slice(0, 400))); p.on("console", (m) => { if (m.type() === "error") console.log(q, m.text().slice(0, 900)); }); const [page, query] = q.includes(":") ? q.split(/:(.*)/) : ["look.html", q]; await p.goto(`http://localhost:5180/${page}?${query}`); await p.waitForFunction(() => document.title.startsWith("ready"), null, { timeout: 45000 }).catch(() => console.log("not ready", q)); const s = await p.screenshot(); console.log(q, await p.title()); await p.close(); return s; }));
+await b.close(); const rows = Math.ceil(shots.length / cols);
+await sharp({ create: { width: w * Math.min(cols, shots.length), height: h * rows, channels: 3, background: "#000" } }).composite(shots.map((input, i) => ({ input, left: (i % cols) * w, top: Math.floor(i / cols) * h }))).jpeg({ quality: 88 }).toFile(out);
