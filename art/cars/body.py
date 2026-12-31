@@ -54,8 +54,10 @@ class Body:
             f = smax(f, -x - (R["x"] - R["slant"] * (z - R["z"]) - R["curve"] * (z - R["z"]) ** 2) + a24, 0.03)
             return smax(f, g["belt"] - 0.12 - z, 0)
 
-        self.lower, self.green = lower, green
-        self.f = lambda x, y, z: smin(lower(x, y, z), green(x, y, z), rad["join"] + rad.get("join_rear", 0) * np.clip((rad.get("join_from", -9) - x) / 0.25, 0, 1))
+        cut = c.get("cut")
+        self.lower, self.green = (lambda x, y, z: smax(lower(x, y, z), -cut(x, y, z), 0.02)) if cut else lower, green
+        whole = lambda x, y, z: smin(lower(x, y, z), green(x, y, z), rad["join"] + rad.get("join_rear", 0) * np.clip((rad.get("join_from", -9) - x) / 0.25, 0, 1))
+        self.f = (lambda x, y, z: smax(whole(x, y, z), -cut(x, y, z), 0.02)) if cut else whole
         low, high = c["box"]
         self.shell = solid(self.f, low, high, c.get("h", 0.0125))
         self.parts = {}
