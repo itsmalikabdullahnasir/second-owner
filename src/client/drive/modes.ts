@@ -2,6 +2,7 @@ import { headingOf, REST, type SimCar } from "../../shared/sim.ts";
 import { NATURES, Pilot } from "../../shared/race/pilot.ts";
 import { gridSlot, Progress } from "../../shared/race/progress.ts";
 import { speeds, type Track } from "../../shared/race/track.ts";
+import type { Spec } from "../../shared/vehicle.ts";
 import { rng } from "../../shared/world/town.ts";
 import { sound } from "../audio/sound.ts";
 import type { Trip } from "../app/road.ts";
@@ -102,8 +103,11 @@ export class Drag implements Mode {
     this.trip = trip; this.track = track; this.other = other; this.name = name; this.end = end; const t = track, h = Math.atan2(t.dx[0], t.dz[0]);
     for (const [v, side] of [[trip.drive.me, -3.4], [other, 3.4]] as const) { const x = t.x[4] + t.dz[4] * side, z = t.z[4] - t.dx[4] * side; trip.drive.sim.place(v.sim, x, z, h); this.from.push([x, z, h]); }
     this.pilot = new Pilot(other.sim, track, { ...(NATURES[nature] ?? NATURES.steady), slips: 0 }, rng(5), trip.wet); this.pilot.lane = 3.4; this.pilot.hold = true; this.light *= nature === "master" ? 0.6 : nature === "nervous" ? 1.5 : 1;
-    this.traction = trip.drive.me.sim.help.traction; trip.drive.me.sim.help.traction = false; trip.hud.call("Warm the tyres", "Hold the gas. Let go when the needle is in the green", 5);
+    this.traction = trip.drive.me.sim.help.traction; trip.drive.me.sim.help.traction = false; this.slick(true); trip.hud.call("Warm the tyres", "Hold the gas. Let go when the needle is in the green", 5);
   }
+  private dry: Spec[] = [];
+  /** Water on the ground lets the wheels spin while the car stands. */
+  private slick(on: boolean) { [this.trip.drive.me, this.other].forEach((v, k) => { if (on) { this.dry[k] = v.sim.car.spec; v.sim.car.spec = { ...v.sim.car.spec, grip: v.sim.car.spec.grip.map((g) => g * 0.34) as [number, number] }; } else if (this.dry[k]) v.sim.car.spec = this.dry[k]; }); if (!on) this.dry = []; }
   private pin(v: CarView, n: number) { const b = v.sim, [x, z] = this.from[n], y = b.body.position[1]; b.rigid.setTranslation({ x, y, z }, true); const w = b.rigid.linvel(); b.rigid.setLinvel({ x: 0, y: w.y, z: 0 }, true); b.rigid.setAngvel({ x: 0, y: 0, z: 0 }, true); }
   private gone(v: CarView, n: number) { const [x, z] = this.from[n], t = this.track; return (v.sim.body.position[0] - x) * t.dx[0] + (v.sim.body.position[2] - z) * t.dz[0]; }
   private heat() { const s = this.trip.drive.me.sim, w = s.car.wheels, d = s.car.spec.drive; return d === "front" ? (w[0].heat + w[1].heat) / 2 : (w[2].heat + w[3].heat) / 2; }
@@ -111,7 +115,7 @@ export class Drag implements Mode {
     const { drive, hud } = this.trip, me = drive.me, i = me.sim.input; this.t += dt; this.pilot.think(dt, []);
     if (this.phase === "warm") {
       i.handbrake = 0; i.brake = 0; i.steer = 0; this.pin(me, 0); this.pin(this.other, 1); this.other.sim.input.handbrake = 0; this.other.sim.input.brake = 0; this.other.sim.input.throttle = this.t > 1 && this.t < 3.4 ? 0.9 : 0;
-      if (this.t > 8) { this.phase = "stage"; this.t = 0; me.sim.help.traction = this.traction; hud.meter.hidden = true; hud.call("Wait for green", "", 1.5); for (const [n, v] of [me, this.other].entries()) drive.sim.place(v.sim, ...this.from[n]); }
+      if (this.t > 8) { this.phase = "stage"; this.t = 0; me.sim.help.traction = this.traction; this.slick(false); hud.meter.hidden = true; hud.call("Wait for green", "", 1.5); for (const [n, v] of [me, this.other].entries()) drive.sim.place(v.sim, ...this.from[n]); }
       return;
     }
     if (this.phase === "stage") {
@@ -135,7 +139,7 @@ export class Drag implements Mode {
   }
   marks(): Mark[] { return [{ x: this.other.position.x, z: this.other.position.z, heading: headingOf(this.other.sim.body), kind: "car" }]; }
   reset() {}
-  dispose() { this.trip.drive.me.sim.help.traction = this.traction; }
+  dispose() { this.slick(false); this.trip.drive.me.sim.help.traction = this.traction; }
 }
 
 /** Points for driving sideways: angle, speed, and how close to the edge. */

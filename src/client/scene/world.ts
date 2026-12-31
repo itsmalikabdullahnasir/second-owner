@@ -18,7 +18,7 @@ export const buildWorld = () =>
     w.onerror = (e) => fail(new Error(e.message));
   }));
 
-export interface SkyPlan { file: string; sun: [number, number, number]; colour: number; power: number; ambient: number; fog: number; fogColour: number; exposure: number; turn: number; warm: number; background: number }
+export interface SkyPlan { file: string; sun: [number, number, number]; colour: number; power: number; ambient: number; fog: number; fogColour: number; exposure: number; turn: number; warm: number; background: number; /** Nothing but haze behind the houses. */ flat?: boolean }
 export const SKIES: Record<string, SkyPlan> = {
   clear: { file: "clear", sun: [0.55, 0.74, 0.38], colour: 0xfff0d8, power: 6.4, ambient: 2.1, fog: 0.00042, fogColour: 0xa3b7c9, exposure: 1.32, turn: 0, warm: 0.6, background: 1 },
   overcast: { file: "overcast", sun: [0.8, 0.5, 0.45], colour: 0xe6edf2, power: 1.1, ambient: 1.7, fog: 0.0008, fogColour: 0xaeb8bf, exposure: 1.3, turn: 0, warm: 0.25, background: 1 },
@@ -51,7 +51,7 @@ export class WorldView {
   built!: Built;
   lamps: Lamp[] = [];
   private lights: THREE.PointLight[] = [];
-  headlight = new THREE.SpotLight(0xffe2b0, 0, 75, 0.52, 0.75, 1.25);
+  headlight = new THREE.SpotLight(0xffe6bd, 0, 130, 0.5, 0.7, 0.9);
   private sunAt = new THREE.Vector3(0, 1, 0);
   private trees!: ReturnType<typeof treeMeshes>;
   sky!: SkyPlan;
@@ -107,7 +107,7 @@ export class WorldView {
     this.sky = p;
     const [t, picture] = await Promise.all([loadSky(p.file), loadDome(p.file)]);
     this.scene.environment = t;
-    this.scene.background = picture;
+    this.scene.background = p.flat ? new THREE.Color(p.fogColour) : picture;
     this.scene.environmentRotation.y = this.scene.backgroundRotation.y = p.turn;
     this.scene.environmentIntensity = p.ambient;
     this.scene.backgroundIntensity = p.background * 4;

@@ -130,7 +130,7 @@ export class Drive {
     l.intensity = this.lights > 0.05 ? 420 * this.lights * me.lampsLeft : 0;
     const f = F.set(0, 0, 1).applyQuaternion(me.rotation), hull = me.sim.sheet.hull;
     l.position.copy(me.model.root.position).addScaledVector(f, hull[2] * 0.9); l.position.y += 0.78;
-    l.target.position.copy(l.position).addScaledVector(f, 22); l.target.position.y -= 2.4; l.target.updateMatrixWorld();
+    l.target.position.copy(l.position).addScaledVector(f, 22); l.target.position.y -= 1.5; l.target.updateMatrixWorld();
   }
 
   /** Back on the wheels, on the nearest road. */

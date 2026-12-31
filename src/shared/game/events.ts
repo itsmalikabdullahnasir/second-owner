@@ -31,8 +31,8 @@ export const EVENTS: EventPlan[] = [
   { id: "tour-b", name: "Saltmarrow Tour", kind: "lap", place: "tour", grade: "B", laps: 1, fee: 220, prize: [1800, 950, 450], field: 6, rep: 32, line: "Once round everything you know." },
   { id: "fenwick-a", name: "The Long Runway", kind: "lap", place: "fenwick", grade: "A", laps: 4, fee: 420, prize: [3300, 1700, 800], field: 7, rep: 45, line: "Speed first. Courage after that." },
   { id: "beacon-a", name: "Beacon Grand Prize", kind: "lap", place: "beacon", grade: "A", laps: 2, fee: 500, prize: [3900, 2000, 950], field: 7, rep: 58, line: "The one they talk about in the pub." },
-  { id: "drift-docks", name: "Container Waltz", kind: "drift", place: "docks", grade: "A", laps: 1, fee: 40, prize: [520, 300, 140], field: 0, rep: 0, line: "Sideways, but politely. Points for angle, speed and nerve.", marks: [5200, 3000, 1400] },
-  { id: "drift-pit", name: "Dust Ballet", kind: "drift", place: "pit", grade: "A", laps: 1, fee: 90, prize: [980, 560, 260], field: 0, rep: 18, line: "The pit forgives. The wall does not.", marks: [9000, 5400, 2600] },
+  { id: "drift-docks", name: "Container Waltz", kind: "drift", place: "docks", grade: "A", laps: 1, fee: 40, prize: [520, 300, 140], field: 0, rep: 0, line: "Sideways, but politely. Points for angle, speed and nerve.", marks: [4500, 2500, 1100] },
+  { id: "drift-pit", name: "Dust Ballet", kind: "drift", place: "pit", grade: "A", laps: 1, fee: 90, prize: [980, 560, 260], field: 0, rep: 18, line: "The pit forgives. The wall does not.", marks: [7000, 4000, 1800] },
   { id: "drag-d", name: "Quarter Mile", kind: "drag", place: "strip", grade: "D", laps: 1, fee: 30, prize: [300, 0, 0], field: 1, rep: 0, line: "Warm the tyres, watch the lamps, change up in time." },
   { id: "drag-b", name: "Quarter Mile, Serious", kind: "drag", place: "strip", grade: "B", laps: 1, fee: 150, prize: [1250, 0, 0], field: 1, rep: 20, line: "No corners to hide behind." },
 ];

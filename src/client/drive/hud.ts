@@ -15,7 +15,7 @@ export const clock = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2)
 
 /** Everything that lies over the road: a dial, a slip of paper, a map, and big words when they matter. */
 export class Hud {
-  root = h("div", { class: "hud" }); dial = new Dial(); mini: Mini; board = h("div", { class: "board", role: "status" }); lamps = h("div", { class: "lamps", hidden: true }); word = h("div", { class: "call", "aria-live": "assertive" }); corner: HTMLElement; ask = h("div", { class: "ask" }); meter = h("div", { class: "meter", hidden: true });
+  root = h("div", { class: "hud" }); dial = new Dial(); mini: Mini; board = h("div", { class: "board", role: "status" }); lamps = h("div", { class: "lamps", hidden: true }); word = h("div", { class: "call", "aria-live": "assertive" }); corner: HTMLElement; ask = h("div", { class: "ask" }); meter = h("div", { class: "gauge", hidden: true });
   pads: Pads; private until = 0; private time = 0; private boardText = "";
   constructor(land: Land, drive: Drive, settings: Settings, o: { pause: () => void; camera: () => void; reset: () => void; map: () => void }) {
     this.mini = new Mini(land); this.pads = new Pads(drive.input);
