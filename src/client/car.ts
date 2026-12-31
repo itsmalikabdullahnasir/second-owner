@@ -101,6 +101,17 @@ export async function buildCar(body: string, coat: Coat, fitted: Look | string =
       const across = body === "minnow" && look.engine === "four";
       bolt(`engine-${look.engine}`, "engine", mount.engine, [1, 1, 1], across ? Math.PI / 2 : 0);
       if (look.turbo) bolt("turbo", "engine", [mount.engine[0] + (across ? 0.22 : 0.05), across ? -0.1 : 0.30, mount.engine[2] + 0.2]);
+      // It has to fit under the bonnet, or whatever covers it in this car.
+      const all = parts.get("engine")!, cover = parts.get(body === "kestrel" ? "boot" : "bonnet");
+      if (cover) {
+        root.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(all, true), ray = new THREE.Raycaster(); let low = 9;
+        for (let i = 0; i < 5; i++) for (let k = 0; k < 7; k++) {
+          ray.set(new THREE.Vector3(box.min.x + (box.max.x - box.min.x) * (0.1 + i * 0.2), 2, box.min.z + (box.max.z - box.min.z) * (0.05 + k * 0.15)), new THREE.Vector3(0, -1, 0));
+          const h = ray.intersectObject(cover, true)[0]; if (h) low = Math.min(low, h.point.y);
+        }
+        const k = Math.min(1, (low - 0.035 - box.min.y) / (box.max.y - box.min.y)); if (k < 1 && k > 0.4) { all.scale.set(1, k, 1); all.position.y = box.min.y * (1 - k); }
+      }
     }
     if (look.spoiler) { const [x, y, z, w] = mount.spoiler; bolt(`spoiler-${look.spoiler}`, "spoiler", [x, y, z], [w, 1, 1]); }
     if (look.pipe) bolt(`pipe-${look.pipe}`, "exhaust", mount.exhaust);

@@ -7,7 +7,7 @@ import { BODIES } from "../../shared/bodies.ts";
 import { has, type State } from "../../shared/game/career.ts";
 import type { Stage } from "../stage.ts";
 import { h } from "../ui/dom.ts";
-import { BAYS, Hall, PAINT_SPOT, SHOW_SPOTS } from "./hall.ts";
+import { BAYS, CLEAR, Hall, PAINT_SPOT, SHOW_SPOTS } from "./hall.ts";
 import { drawDecals, SkinView } from "./skin.ts";
 
 export interface Standing { id: string; model: CarModel; skin: SkinView; shade: THREE.Mesh; key: string; skinKey: string; off: Map<string, { away: number; to: number; from: THREE.Vector3; at: THREE.Vector3; turn: THREE.Quaternion }> ; lift: number; liftTo: number; bay: number }
@@ -66,6 +66,7 @@ export class Garage {
   /** Work takes over the pointer when it lies on the car. */
   grab: ((e: "down" | "move" | "up", x: number, y: number) => boolean) | null = null;
   shaking = 0;
+  private shift = 0;
   private time = 0;
 
   constructor(stage: Stage) { this.stage = stage; this.listen(); }
@@ -222,6 +223,9 @@ export class Garage {
       this.eye.lerp(p.eye, k); this.look.lerp(p.look, k);
       if (this.eye.distanceTo(p.eye) < (last ? 0.004 : 0.6)) this.path.shift();
     } else this.walk(dt);
+    const low = this.orbit ? (this.stage.width < 700 ? 0.16 : 0.11) : 0; this.shift += (low - this.shift) * Math.min(1, dt * 5); CLEAR.value = this.orbit ? Math.max(0.9, this.eye.distanceTo(this.orbit.at) * 0.94 - 0.4) : 0.001;
+    // The work card covers the lower edge: hold the car a little higher.
+    c.setViewOffset(this.stage.width, this.stage.height, 0, this.shift * this.stage.height, this.stage.width, this.stage.height);
     c.position.copy(this.eye);
     if (this.shaking) { const q = this.shaking * 0.006; c.position.x += Math.sin(this.time * 61) * q; c.position.y += Math.sin(this.time * 73) * q; }
     c.lookAt(this.look); c.updateMatrixWorld();
@@ -250,6 +254,7 @@ export class Garage {
   }
 
   private tag() {
+    const taken: number[][] = [];
     for (const p of this.pins) {
       let b = this.tags.get(p.id);
       const at = this.tagsOn && (p.when?.() ?? true) ? p.at() : null, s = at ? this.screen(at) : null, far = at ? at.distanceTo(this.eye) : 99;
@@ -258,7 +263,10 @@ export class Garage {
       const text = p.label(), small = p.small?.() ?? "", key = `${text}|${small}`;
       if (b.dataset.t !== key) { b.dataset.t = key; b.replaceChildren(text); if (small) b.append(h("small", null, small)); }
       b.classList.remove("off"); b.classList.toggle("new", !!p.isNew?.());
-      const w = b.offsetWidth, x = Math.max(6, Math.min(this.stage.width - w - 6, s.x - w / 2)), y = Math.max(74, Math.min(this.stage.height - 150, s.y - 20));
+      const w = b.offsetWidth, x = Math.max(6, Math.min(this.stage.width - w - 6, s.x - w / 2)), hi = b.offsetHeight; let y = Math.max(74, Math.min(this.stage.height - 150, s.y - 20));
+      // Two labels never lie on top of each other.
+      for (let k = 0; k < 6; k++) { const o = taken.find((t) => x < t[0] + t[2] + 4 && t[0] < x + w + 4 && y < t[1] + t[3] + 3 && t[1] < y + hi + 3); if (!o) break; y = o[1] - hi - 4 > 70 ? o[1] - hi - 4 : o[1] + o[3] + 4; }
+      taken.push([x, y, w, hi]);
       b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${((p.id.length * 7) % 5) - 2}deg)`;
     }
   }

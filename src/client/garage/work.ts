@@ -51,11 +51,11 @@ export class Work {
     const car = store.car(g.active)!; this.colour = paint?.colour ?? car.coat.colour; this.finish = paint?.finish ?? car.coat.finish;
     const own = (id: string) => has(store.state, id), gun = own("gun");
     const rubs: Partial<Record<Step, Rub>> = {
-      wash: { brush: "wash", radius: own("washer") ? 0.36 : 0.25, rate: own("washer") ? 13 : 8, tool: own("washer") ? "lance" : "hose", sound: "wash", away: 0 },
-      sand: { brush: "sand", radius: own("grinder") ? 0.2 : 0.145, rate: own("grinder") ? 12 : 6.5, tool: own("grinder") ? "grinder" : "block", sound: own("grinder") ? "grind" : "sand", away: 0 },
-      prime: { brush: "prime", radius: gun ? 0.27 : 0.2, rate: gun ? 7 : 5, tool: gun ? "gun" : "primer", sound: "spray", away: 0.02 },
-      paint: { brush: "paint", radius: gun ? 0.32 : 0.25, rate: gun ? 5.6 : 4.4, tool: gun ? "gun" : "can", sound: "spray", away: 0.02 },
-      polish: { brush: "polish", radius: own("buffer") ? 0.29 : 0.2, rate: own("buffer") ? 9 : 5.5, tool: own("buffer") ? "buffer" : "cloth", sound: own("buffer") ? "polish" : "sand", away: 0 },
+      wash: { brush: "wash", radius: own("washer") ? 0.42 : 0.3, rate: own("washer") ? 14 : 9, tool: own("washer") ? "lance" : "hose", sound: "wash", away: 0 },
+      sand: { brush: "sand", radius: own("grinder") ? 0.26 : 0.18, rate: own("grinder") ? 15 : 9, tool: own("grinder") ? "grinder" : "block", sound: own("grinder") ? "grind" : "sand", away: 0 },
+      prime: { brush: "prime", radius: gun ? 0.32 : 0.25, rate: gun ? 10 : 7.5, tool: gun ? "gun" : "primer", sound: "spray", away: 0.02 },
+      paint: { brush: "paint", radius: gun ? 0.42 : 0.32, rate: gun ? 9 : 7, tool: gun ? "gun" : "can", sound: "spray", away: 0.02 },
+      polish: { brush: "polish", radius: own("buffer") ? 0.4 : 0.3, rate: own("buffer") ? 12 : 8, tool: own("buffer") ? "buffer" : "cloth", sound: own("buffer") ? "polish" : "sand", away: 0 },
     };
     this.rub = rubs[step] ?? null;
     this.tool = toolModel(this.rub?.tool ?? (step === "weld" ? "torch" : step === "fill" ? "hammer" : "none"), step === "prime" ? "#8d8880" : this.colour); this.tool.visible = false;
@@ -75,7 +75,7 @@ export class Work {
 
   private setUp(car: NonNullable<ReturnType<Store["car"]>>) {
     const g = this.g, s = this.s;
-    if (car.apart) g.around(5.2, 0.55, 2.1, new THREE.Vector3(g.mainAt.x, 0.55, g.mainAt.z + 1.1), 2, 6.4); else g.around(4.2, 0.85, 1.45);
+    if (car.apart) g.around(4.7, 0.55, 2.1, new THREE.Vector3(g.mainAt.x, 0.55, g.mainAt.z + 1.1), 2, 6.4); else g.around(3.5, 0.85, 1.4);
     if (this.rub) {
       s.skin.measure(this.rub.brush, car.skin);
       if (this.step === "paint") { const p = s.model.paint; p.paint.before.value.set(car.coat.colour); p.paint.fresh.value = 1; p.paint.decalOn.value = 0; setCoat(p, { colour: this.colour, finish: this.finish }); }
@@ -89,6 +89,8 @@ export class Work {
     this.enough.hidden = !this.rub;
   }
 
+  /** How much of the time the steady hand did the work: it is fine work, never the best. */
+  private helped = 0; private worked = 0;
   finished() { return new Promise<Outcome | null>((f) => (this.done = f)); }
 
   private key = (e: KeyboardEvent) => { if (e.code === "Space" && !(e.target as HTMLElement).closest?.("button")) { e.preventDefault(); if (!e.repeat) this.space = true; } if (e.code === "Escape") { e.stopImmediatePropagation(); this.end(null); } };
@@ -104,7 +106,7 @@ export class Work {
 
   frame(dt: number) {
     if (this.over) return;
-    this.time += dt;
+    this.time += dt; if (this.space) this.helped += dt; if (this.down || this.space) this.worked += dt;
     this.bits.update(dt, this.g.stage.renderer.domElement.height);
     this.lamp.intensity *= Math.exp(-dt * 30);
     if (this.rub) this.rubbing(dt, this.rub); else if (this.step === "strip" || this.step === "refit") this.bolting(dt); else if (this.step === "fill") this.hammering(dt); else this.welding(dt);
@@ -124,7 +126,7 @@ export class Work {
         const from = this.auto?.at ?? null, w = new THREE.Vector3(); let best = Infinity, pick = open[0];
         for (const p of open) { w.copy(p.at).applyMatrix4(p.mesh.matrixWorld); const d = from ? w.distanceTo(from) : -w.y; if (d < best) { best = d; pick = p; } }
         const goal = pick.at.clone().applyMatrix4(pick.mesh.matrixWorld), gn = pick.normal.clone().transformDirection(pick.mesh.matrixWorld);
-        if (!this.auto) this.auto = { at: goal, normal: gn }; else { const step = Math.min(1, (dt * 1.7) / Math.max(0.001, this.auto.at.distanceTo(goal))); this.auto.at.lerp(goal, step); this.auto.normal.lerp(gn, Math.min(1, dt * 8)).normalize(); }
+        if (!this.auto) this.auto = { at: goal, normal: gn }; else { const step = Math.min(1, (dt * 2.8) / Math.max(0.001, this.auto.at.distanceTo(goal))); this.auto.at.lerp(goal, step); if (step >= 1 || this.auto.normal.dot(gn) < 0) this.auto.normal.copy(gn); else this.auto.normal.lerp(gn, Math.min(1, dt * 8)).normalize(); }
         if (C.orbit) { const want = Math.atan2(this.auto.at.x - C.orbit.at.x + this.auto.normal.x * 0.8, this.auto.at.z - C.orbit.at.z + this.auto.normal.z * 0.8), d = want - C.orbit.a; C.orbit.a += (d - Math.PI * 2 * Math.round(d / (Math.PI * 2))) * Math.min(1, dt * 1.1); }
       }
       if (this.auto) { at = this.auto.at; n = this.auto.normal; }
@@ -217,7 +219,7 @@ export class Work {
       for (let k = 0; k < 8; k++) this.bits.add(this.spot, V.set(0, 0.6, 0), 1.2, STEEL, 0.9, 0.009, 0.4);
       if (this.taps >= 3) { j.done = true; this.nextDent(); }
     }
-    this.wasDown = now; if (this.space) this.wasDown = good < 0.2;
+    this.wasDown = now;
   }
   private struck = -1;
 
@@ -271,6 +273,7 @@ export class Work {
     this.g.grab = null; this.g.pins = this.pinsWere; this.ui.remove(); this.ring.remove();
     this.g.hall.scene.remove(this.bits.points, this.tool, this.mark, this.lamp); for (const s of this.seams) { this.g.hall.scene.remove(s.beads, s.gap); s.beads.dispose(); s.gap.geometry.dispose(); }
     if (!o) { const c = this.store.car(this.g.active); if (c) { for (const x of this.s.off.values()) x.to = c.apart ? 1 : 0; this.s.skinKey = ""; this.g.wear(this.s, c); } }
+    if (o && this.worked) o.q = Math.max(0.05, Math.min(1, o.q)) * (1 - 0.1 * (this.helped / this.worked));
     this.done(o);
   }
 }

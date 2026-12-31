@@ -1,0 +1,6 @@
+// node art/tools/life.ts > art/out/life.json: a garage in full swing, for photographs and tests.
+import { newCareer } from "../../src/shared/game/career.ts"; import { makeCar } from "../../src/shared/game/make.ts"; import { Dice } from "../../src/shared/game/random.ts"; import { PANELS } from "../../src/shared/game/cars.ts";
+const s = newCareer(7), d = new Dice(99); s.money = 24000; s.rep = 60; s.heard = [...s.heard, ...s.waiting]; s.waiting = []; s.tools = ["washer", "grinder", "gun", "roof", "yard", "room", "lift", "show"].filter((t) => !(process.argv[2] ?? "").includes(t));
+const paint: [string, "gloss" | "metallic" | "matt"][] = [["#a3271f", "gloss"], ["#1f4a3a", "metallic"], ["#c99b3f", "gloss"], ["#2f5d8a", "metallic"]];
+s.cars = (["corrin", "minnow", "drover", "kestrel"] as const).map((b, k) => { const c = makeCar(d, `c${k}`, b, 0.95, 1, false); c.coat = { ...c.coat, colour: paint[k][0], finish: paint[k][1] }; for (const p of PANELS) c.skin[p] = { dirt: 0, rust: 0, hole: 0, dent: 0, bare: 0, prime: 0, paint: 100, shine: 92, under: 0 }; c.faults = []; c.dents = []; c.alive = true; c.apart = false; for (const x of Object.values(c.parts)) x.c = 95; return c; });
+s.count.restored = 3; s.count.km = 40; console.log(JSON.stringify({ state: s, queue: [], n: 5, start: 7 }));

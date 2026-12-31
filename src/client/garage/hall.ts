@@ -5,6 +5,8 @@ import { loadDome, loadSky } from "../scene/world.ts";
 import type { Quality } from "../stage.ts";
 
 export type Room = "work" | "paint";
+/** Metres in front of the eye that are kept free; 0 shows everything. */
+export const CLEAR = { value: 0 };
 /** Where the lifts stand: the middle of each bay. */
 export const BAYS = [{ x: 2.0, z: 0.3 }, { x: -2.9, z: 0.3 }] as const;
 export const PAINT_SPOT = { x: -9.6, z: 0.4 };
@@ -44,7 +46,16 @@ export class Hall {
         if (emit) { m.emissive.copy(old.color); m.emissiveIntensity = emit > 40 ? 9 : 4.5; m.color.set(0); this_tubes.push(m); }
         m.envMapIntensity = 0.85;
         // The baked light already holds the light of the surroundings: take only the shine from them.
-        if (baked) m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <lights_fragment_maps>", THREE.ShaderChunk.lights_fragment_maps.replace("iblIrradiance += getIBLIrradiance( geometryNormal );", "")); };
+        // While somebody works on a car, whatever stands between the eye and the car steps aside.
+        m.onBeforeCompile = (s) => {
+          s.uniforms.clear = CLEAR;
+          s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying float vHigh;").replace("#include <project_vertex>", "#include <project_vertex>\nvHigh = ( modelMatrix * vec4( transformed, 1. ) ).y;");
+          s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vHigh; uniform float clear;").replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
+          if ( clear > 0. && vHigh > .012 && vViewPosition.z < clear ) { vec2 q = abs( vViewPosition.xy ) / vViewPosition.z; float open = ( 1. - smoothstep( .42, .60, q.x ) ) * ( 1. - smoothstep( clear - .4, clear, vViewPosition.z ) ); open = max( open, 1. - smoothstep( .9, 1.3, length( vViewPosition ) ) );
+            if ( fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( .06711056, .00583715 ) ) ) ) < open ) discard; }`);
+          if (baked) s.fragmentShader = s.fragmentShader.replace("#include <lights_fragment_maps>", THREE.ShaderChunk.lights_fragment_maps.replace("iblIrradiance += getIBLIrradiance( geometryNormal );", ""));
+        };
+        m.customProgramCacheKey = () => `hall${baked}`;
         done.set(key, m);
       }
       o.material = done.get(key)!;

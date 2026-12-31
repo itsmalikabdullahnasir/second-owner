@@ -169,10 +169,10 @@ export class SkinView {
       }
     });
     // The same stroke on the measuring points.
-    let gain = 0; const w = new THREE.Vector3(), n = new THREE.Vector3(), line = new THREE.Line3(from, at), c = new THREE.Vector3();
+    let gain = 0; const w = new THREE.Vector3(), n = new THREE.Vector3(), line = new THREE.Line3(from, at), c = new THREE.Vector3(), still = from.distanceToSquared(at) < 1e-8;
     for (const p of this.probes) {
       w.copy(p.at).applyMatrix4(p.mesh.matrixWorld);
-      line.closestPointToPoint(w, true, c);
+      if (still) c.copy(at); else line.closestPointToPoint(w, true, c);
       const r = c.distanceTo(w) / radius;
       if (r > 1) continue;
       n.copy(p.normal).transformDirection(p.mesh.matrixWorld);

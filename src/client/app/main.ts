@@ -63,7 +63,7 @@ async function begin() {
 
 // ---- first page ----
 function title() {
-  where = "title"; garage.tagsOn = false; garage.around(4.6, 0.7, 1.05);
+  where = "title"; garage.tagsOn = false; garage.around(3.9, 0.62, 0.95);
   const known = !store.fresh || store.n > 0;
   const go = () => { t.remove(); sound.play("door"); enter(); if (!known) garage.walkTo([4.6, 1.68, 5.0], [1.2, 0.8, -0.6], 1.6); };
   const t = h("div", { class: "title" }, h("h1", null, "Second", h("br"), "Owner"), h("p", null, known ? `${dayOf(store.state.day)}. The kettle is still warm.` : "Your uncle left you a garage, a wreck, and a log book with five pages missing."), h("div", { class: "row" }, h("button", { class: "enamel", style: "font-size:32px;padding:16px 28px 14px", onclick: go }, known ? "Open the garage" : "Take the key"), h("button", { class: "tape", onclick: () => settings() }, "Settings")));
@@ -93,26 +93,26 @@ function frameUi() {
     drawer = h("nav", { class: "drawer", "aria-label": "Garage" }, b("hammer", "Work", () => { if (car) approach(); else note("No car. The auction house and the yard have some."); }, { on: !!car && !!nextStep(car) }), b("book", "Log book", () => book("work"), { off: !car }), b("phone", "Customers", () => people(), { n: busy }), b("flag", "Races", () => races()), b("road", "Drive out", () => freeDrive()), b("truck", "Jobs", () => jobs()), b("shop", "Auction", () => auctions()), b("gear", "Business", () => shopSheet(store)), b("friends", "Letters", () => (hooks.letters ? hooks.letters() : note("The post has not come yet."))), b("bed", "Sleep", () => sleep()));
   }
   const g = aim();
-  if (g) { goal = h("div", { class: "goal" }, h("p", null, g[0]), h("small", null, g[1])); ui.append(goal); }
+  if (g) { goal = h("div", { class: "goal" }, h("p", null, g[0]), h("small", null, g[1]), g[2] && h("button", { class: "enamel small", style: "margin-top:9px", onclick: g[2][1] }, g[2][0])); ui.append(goal); }
   ui.append(top, drawer);
 }
 
 /** One line that says what makes sense now. Nobody has to read a manual. */
-function aim(): [string, string] | null {
+function aim(): [string, string, [string, () => void]?] | null {
   const s = store.state, c = store.car(garage.active);
-  if (!c) return s.money < 200 ? ["Take the wreck from the yard.", "Under Auction. If you have nothing, it is free."] : ["You need a car. Any car.", "Look under Auction."];
+  if (!c) return s.money < 200 ? ["Take the wreck from the yard.", "If you have nothing, it is free.", ["To the yard", auctions]] : ["You need a car. Any car.", "The auction house has four today.", ["To the auction", auctions]];
   const nx = nextStep(c), why = blockers(c).filter((x) => !x.startsWith("Its parts"));
   if (nx && c.apart === false && nx !== "wash" && nx !== "strip" && nx !== "polish") return [`Next: ${STEP_NAMES[nx].toLowerCase()}.`, "Open the work drawer."];
-  if (nx) return [{ wash: "Wash it first. Then you can see what you have.", strip: "Take it apart, so you can reach the bad places.", sand: "Sand the rust away.", weld: "There are holes. Weld them.", fill: "Knock the dents out.", prime: "Prime the bare metal.", paint: "Now paint. Any colour you like.", polish: "Polish it until it shines.", refit: "Put it back together." }[nx], near ? "It is the bright tool in the drawer." : "Choose Work below, or touch the car."];
-  if (why.length) { const b = c.parts.battery.c < 15 && s.shelf.some((x) => x.id.startsWith("battery") && x.c > 40); return [`${why[0]}.`, b ? "Your uncle left a good battery on the shelf. Log book, Parts, Cabin." : "Log book, then Parts."]; }
-  if (!c.alive) return ["Everything is in place. Turn the key.", "The moment you worked for."];
-  if (s.count.km < 1) return ["Drive it. You have earned it.", "Choose Drive out."];
-  if (s.count.sold === 0 && s.people.length) return ["Somebody is asking for a car.", "Sell this one, or keep it and race it."];
+  if (nx) return [{ wash: "Wash it first. Then you can see what you have.", strip: "Take it apart, so you can reach the bad places.", sand: "Sand the rust away.", weld: "There are holes. Weld them.", fill: "Knock the dents out.", prime: "Prime the bare metal.", paint: "Now paint. Any colour you like.", polish: "Polish it until it shines.", refit: "Put it back together." }[nx], near ? "It is the bright tool in the drawer." : "Touch the car to walk up to it.", [STEP_NAMES[nx], () => void startWork(nx)]];
+  if (why.length) { const b = c.parts.battery.c < 15 ? s.shelf.find((x) => part(x.id).slot === "battery" && x.c > 40) : undefined; return b ? [`${why[0]}.`, "Your uncle left a good one on the shelf.", ["Fit the battery", () => { if (act({ t: "fit", car: c.id, uid: b.uid })) sound.play("bolt"); }]] : [`${why[0]}.`, "New parts, or a rebuild of the old one.", ["To the parts", () => book("parts")]]; }
+  if (!c.alive) return ["Everything is in place.", "The moment you worked for.", ["Turn the key", () => void turnKey()]];
+  if (s.count.km < 1) return ["Drive it. You have earned it.", "The gate is open.", ["Drive out", () => freeDrive()]];
+  if (s.count.sold === 0 && s.people.length) return ["Somebody is asking for a car.", "Sell this one, or keep it and race it.", ["Listen to them", () => people()]];
   return null;
 }
 
 let near = false;
-function approach() { near = true; garage.around(4.0, 0.85, 1.4); garage.tagsOn = false; frameUi(); }
+function approach() { near = true; garage.around(3.5, 0.85, 1.4); garage.tagsOn = false; frameUi(); }
 function stepBack() { near = false; garage.tagsOn = true; garage.home(); frameUi(); }
 function tap(x: number, y: number) {
   if (where !== "garage") return;
@@ -146,7 +146,7 @@ const CAR = new THREE.Vector3(), OTHER = new THREE.Vector3();
 // ---- doing things ----
 const tell = (news: News[]) => { for (const n of news) { if (n.kind === "stamp") { sound.play("stamp"); stamp(n.text, n.amount ? pounds(n.amount) : ""); } else if (n.kind === "money") { sound.play("coin"); note(`${n.text}: ${(n.amount ?? 0) >= 0 ? "+" : "−"}${pounds(Math.abs(n.amount ?? 0))}`); } else if (n.kind === "find") { sound.play("bell"); note(n.text, "hand", 9000); } else note(n.text, "hand", 7000); } };
 const act = (a: Parameters<Store["do"]>[0]) => { const r = store.do(a); if (r.ok) tell(r.news); else { sound.play("bad"); note(r.why, "bad"); } return r.ok; };
-const doings = { store, work: (x: Step, coat?: { colour: string; finish: Coat["finish"] }) => void startWork(x, coat), start: () => void turnKey(), test: () => void out({ kind: "test", car: garage.active }), preview: (coat: Coat | null) => { const c = store.car(garage.active), m = garage.main; if (!c || !m) return; if (coat && !near) approach(); drawDecals(m.model, coat ?? c.coat); setCoat(m.model.paint, coat ?? c.coat); (m.model.materials.rim as THREE.MeshStandardMaterial).color.set((coat ?? c.coat).rim); } };
+const doings = { store, work: (x: Step, coat?: { colour: string; finish: Coat["finish"] }) => void startWork(x, coat), start: () => void turnKey(), test: () => void out({ kind: "test", car: garage.active }), preview: (coat: Coat | null) => { const c = store.car(garage.active), m = garage.main; if (!c || !m) return; if (coat && !near) { approach(); garage.around(4.6, 0.75, 1.5); } drawDecals(m.model, coat ?? c.coat); setCoat(m.model.paint, coat ?? c.coat); (m.model.materials.rim as THREE.MeshStandardMaterial).color.set((coat ?? c.coat).rim); } };
 const book = (tab: "work" | "parts") => { const c = store.car(garage.active); if (!c) { note("There is no car to write about."); return; } sound.play("paper"); carBook(doings, c.id, tab); };
 const people = () => { sound.play("bell"); garage.walkTo([6.9, 1.65, -3.2], [5.3, 1.4, -4.8]); peopleSheet(store); };
 const races = () => { sound.play("paper"); garage.walkTo([7.6, 1.65, -3.4], [7.6, 1.75, -6]); raceSheet(store, (e, car) => void out({ kind: "race", event: e, car }), (r, car, stake) => void out({ kind: "duel", rival: r, car, stake })); };
@@ -173,13 +173,13 @@ async function startWork(x: Step, paint?: { colour: string; finish: Coat["finish
     if (act({ t: "work", car: c.id, step: x, q: o.q, coat: x === "paint" ? paint : undefined })) { sound.play("stamp"); stamp(q > 0.93 ? "Perfect" : q > 0.8 ? "Good work" : q > 0.6 ? "It will do" : "In a hurry", x === "refit" ? "In one piece again" : STEP_NAMES[x], 1100); }
   }
   if (garage.painting) { await garage.toPaintRoom(false); }
-  garage.around(4.0, 0.85, 1.4); frameUi();
+  garage.around(3.5, 0.85, 1.4); frameUi();
 }
 
 async function turnKey() {
   const c = store.car(garage.active); if (!c || where !== "garage") return;
   const why = blockers(c); if (why.length) { sound.play("bad"); note(`${why[0]}.`, "bad"); return; }
-  closeAll(); where = "work"; frameUi(); near = true; await ignite(garage, store, !c.alive); where = "garage"; garage.around(4.0, 0.85, 1.4); frameUi(); talks();
+  closeAll(); where = "work"; frameUi(); near = true; await ignite(garage, store, !c.alive); where = "garage"; garage.around(3.5, 0.85, 1.4); frameUi(); talks();
 }
 
 /** Out through the gate, and back again with whatever happened. */
