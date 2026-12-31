@@ -1,5 +1,6 @@
 import { BODIES, type BodyId } from "../bodies.ts";
 import { addWeight, part, placeOf, SLOTS, STANDARD, type Slot } from "../parts.ts";
+import { copy } from "./copy.ts";
 import type { Harm, Spec } from "../vehicle.ts";
 
 /** The pieces of bodywork that are worked on by hand. All numbers in this file run from 0 to 100. */
@@ -164,7 +165,7 @@ export const partPrice = (id: string, c: number) => Math.round(part(id).price * 
 
 /** The numbers of the driving model for this very car: parts, wear, settings, damage. */
 export function specOf(car: Car): Spec {
-  const s = structuredClone(BODIES[car.body].spec), c = (slot: Slot) => car.parts[slot].c / 100;
+  const s = copy(BODIES[car.body].spec), c = (slot: Slot) => car.parts[slot].c / 100;
   for (const slot of SLOTS) {
     const p = part(car.parts[slot].id), at = placeOf(slot, car.body);
     if (p.weight) addWeight(s, p.weight, at[0], at[1]);
@@ -213,7 +214,7 @@ export function gradeOf(car: Car): { score: number; letter: "D" | "C" | "B" | "A
   for (let r = 1000; r <= s.redline; r += 100) { let t = 0; for (let k = 1; k < s.torque.length; k++) { const [a, b] = [s.torque[k - 1], s.torque[k]]; if (r >= a[0] && r <= b[0]) t = a[1] + ((b[1] - a[1]) * (r - a[0])) / (b[0] - a[0]); } top = Math.max(top, t * (1 + s.boost * Math.min(1, r / 3500)) * r); }
   const kw = top / 9549, push = (kw / s.mass) * 1000, hold = (s.grip[0] * s.b + s.grip[1] * s.a) / (s.a + s.b);
   const score = Math.round(push * 1.9 + hold * 190 + (s.brake / s.mass) * 9 - 160);
-  return { score, letter: score < 155 ? "D" : score < 215 ? "C" : score < 285 ? "B" : "A" };
+  return { score, letter: score < 185 ? "D" : score < 245 ? "C" : score < 325 ? "B" : "A" };
 }
 
 export function nameOf(car: Car) { const b = BODIES[car.body]; return `${b.maker} ${b.name}`; }
