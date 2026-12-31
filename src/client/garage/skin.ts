@@ -56,13 +56,13 @@ export class SkinView {
   model: CarModel;
   private renderer: THREE.WebGLRenderer;
 
-  constructor(renderer: THREE.WebGLRenderer, model: CarModel, car: Pick<Car, "id" | "skin" | "plate">, size = 1024) {
+  constructor(renderer: THREE.WebGLRenderer, model: CarModel, car: Pick<Car, "skin" | "year" | "log">, size = 1024) {
     this.renderer = renderer;
     this.model = model;
     const make = () => new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 4 });
     this.layers = make();
     this.finish = make();
-    const h = hash(car.plate);
+    const h = hash(car.year, car.log[0]?.text ?? "");
     this.seed = [(h % 97) / 3, ((h >> 8) % 89) / 3, ((h >> 16) % 83) / 3];
     const place = { value: new THREE.Matrix4() }, shift = { value: new THREE.Vector2() }, u = { place, shift, seed: { value: new THREE.Vector3(...this.seed) }, a: { value: new THREE.Vector4() }, b: { value: new THREE.Vector4() }, bump: { value: 0 } };
     const common = { vertexShader: VERTEX, depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NoBlending } as const;
@@ -98,14 +98,16 @@ export class SkinView {
     if (clear) { r.setClearColor(0x000000, 0); r.clearColor(); }
     // Drawn a pixel wider in each direction first, so that no old colour shows at the seams.
     const steps = wide ? [[px, 0], [-px, 0], [0, px], [0, -px], [0, 0]] : [[0, 0]];
-    for (const p of this.pieces) {
-      if (only && !only(p)) continue;
+    const list = only ? this.pieces.filter(only) : this.pieces;
+    // The smaller copies of the picture are only made after the last stroke.
+    target.texture.generateMipmaps = false;
+    for (const [i, p] of list.entries()) {
       before?.(p);
       const m = new THREE.Mesh(p.mesh.geometry, material);
       m.frustumCulled = false;
       this.scene.add(m);
       material.uniforms.place.value.copy(place(p));
-      for (const [x, y] of steps) { material.uniforms.shift.value.set(x, y); material.uniformsNeedUpdate = true; r.render(this.scene, this.camera); }
+      for (const [q, [x, y]] of steps.entries()) { if (i === list.length - 1 && q === steps.length - 1) target.texture.generateMipmaps = true; material.uniforms.shift.value.set(x, y); material.uniformsNeedUpdate = true; r.render(this.scene, this.camera); }
       this.scene.remove(m);
     }
     r.setRenderTarget(was); r.autoClear = auto; r.shadowMap.autoUpdate = shadow;
