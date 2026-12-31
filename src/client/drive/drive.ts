@@ -4,7 +4,9 @@ import { BODIES, type BodyId } from "../../shared/bodies.ts";
 import { DT, headingOf, loadPhysics, Sim, type Block, type SimCar } from "../../shared/sim.ts";
 import type { GroundPoint, Harm, Spec } from "../../shared/vehicle.ts";
 import { groundOf, heightAt } from "../../shared/world/land.ts";
-import { buildCar, type CarModel } from "../car.ts";
+import { buildCar, dentCar, type CarModel, type Look as Fit } from "../car.ts";
+import { drawDecals, SkinView } from "../garage/skin.ts";
+import { harmOf, lookOf, specOf, type Car as Owned } from "../../shared/game/cars.ts";
 import type { Coat } from "../paint.ts";
 import type { WorldView } from "../scene/world.ts";
 import type { Stage } from "../stage.ts";
@@ -13,7 +15,9 @@ import { CarView } from "./carview.ts";
 import { Effects } from "./effects.ts";
 import { Input } from "./input.ts";
 
-export interface Look { body: BodyId; coat: Coat; rim: string; spec?: Spec; harm?: Harm }
+export interface Look { body: BodyId; coat: Coat; rim: string | Fit; spec?: Spec; harm?: Harm; owned?: Owned }
+/** A car out of the books, with its parts, paint, dirt and dents. */
+export const lookFor = (c: Owned): Look => ({ body: c.body, coat: { colour: c.coat.colour, finish: c.coat.finish }, rim: lookOf(c), spec: specOf(c), harm: harmOf(c), owned: c });
 
 /** Everything that happens outside: the physics, the cars, the camera. What the trip is for is decided by others. */
 export class Drive {
@@ -52,8 +56,15 @@ export class Drive {
   async add(look: Look, x: number, z: number, heading: number, mine = false, ghost = false): Promise<CarView> {
     const sheet = BODIES[look.body];
     const model: CarModel = await buildCar(look.body, look.coat, look.rim, mine ? 0 : Math.max(1, this.stage.quality.carLevel));
+    let skin: SkinView | null = null;
+    if (look.owned) {
+      if (look.owned.dents.length) dentCar(model, look.owned.dents);
+      if (mine || this.stage.quality.level === "high") skin = new SkinView(this.stage.renderer, model, look.owned, mine ? 1024 : 512);
+      drawDecals(model, look.owned.coat);
+    }
     const car = this.sim.addCar(sheet, look.spec ?? sheet.spec, x, z, heading, look.harm, ghost);
     const view = new CarView(car, model, this.world.scene);
+    view.skin = skin;
     this.cars.push(view);
     if (mine) { this.me = view; this.camera.snap(); }
     return view;
@@ -103,11 +114,23 @@ export class Drive {
     for (const c of this.cars) c.update(blend, ground);
     const w = this.stage.width / this.stage.height;
     if (this.camera.camera.aspect !== w) { this.camera.camera.aspect = w; this.camera.camera.updateProjectionMatrix(); }
+    this.lightUp();
     this.camera.update(this.me, dt, this.clear, (x, z) => heightAt(this.world.built.land, x, z));
     this.world.update(this.camera.camera, this.me.position, dt);
     this.stage.grade.uniforms.exposure.value = this.world.sky.exposure;
     this.stage.grade.uniforms.warm.value = this.world.sky.warm;
     this.stage.render(this.world.scene, this.camera.camera);
+  }
+
+  /** Lamps: a real beam for the player, a drawn one on the road for everybody else. */
+  lights = 0;
+  private lightUp() {
+    const l = this.world.headlight, me = this.me;
+    for (const c of this.cars) { c.lights = this.lights; c.beamOn(this.lights * (c === me ? 0.25 : 0.8)); }
+    l.intensity = this.lights > 0.05 ? 420 * this.lights * me.lampsLeft : 0;
+    const f = F.set(0, 0, 1).applyQuaternion(me.rotation), hull = me.sim.sheet.hull;
+    l.position.copy(me.model.root.position).addScaledVector(f, hull[2] * 0.9); l.position.y += 0.78;
+    l.target.position.copy(l.position).addScaledVector(f, 22); l.target.position.y -= 2.4; l.target.updateMatrixWorld();
   }
 
   /** Back on the wheels, on the nearest road. */
@@ -131,10 +154,12 @@ export class Drive {
   }
 
   dispose() {
+    this.world.headlight.intensity = 0;
     for (const c of [...this.cars]) c.dispose(this.world.scene);
     this.cars = [];
     this.world.scene.remove(this.effects.group);
     this.sim.free();
   }
 }
+const F = new THREE.Vector3();
 export type { Block };

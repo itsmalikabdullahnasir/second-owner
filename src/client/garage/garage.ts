@@ -270,6 +270,6 @@ export class Garage {
       b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${((p.id.length * 7) % 5) - 2}deg)`;
     }
   }
-  hideTags() { for (const t of this.tags.values()) t.classList.add("off"); }
+  hideTags() { this.tagsOn = false; for (const t of this.tags.values()) t.classList.add("off"); }
 }
 const V = new THREE.Vector3(), P = new THREE.Vector3(), Q = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);

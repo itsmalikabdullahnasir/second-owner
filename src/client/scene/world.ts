@@ -26,14 +26,19 @@ export const SKIES: Record<string, SkyPlan> = {
 
 const hdr = new HDRLoader();
 const skies = new Map<string, Promise<THREE.DataTexture>>();
-export const loadSky = (name: string) => {
+/** Drawn skies are made once and used for the picture and for the light. */
+const drawn = new Map<string, Promise<THREE.Texture>>();
+const draw = (name: "night" | "dusk") => { if (!drawn.has(name)) drawn.set(name, import("./weather.ts").then((m) => m.paintSky(name))); return drawn.get(name)!; };
+export const loadSky = (name: string): Promise<THREE.Texture> => {
+  if (name === "night" || name === "dusk") return draw(name);
   if (!skies.has(name)) skies.set(name, hdr.loadAsync(`/env/${name}.hdr`).then((t) => { t.mapping = THREE.EquirectangularReflectionMapping; return t; }));
   return skies.get(name)!;
 };
 
 /** The visible sky: a sharp ordinary picture, stored as the square root of light / 4. */
 const domes = new Map<string, Promise<THREE.Texture>>();
-export const loadDome = (name: string) => {
+export const loadDome = (name: string): Promise<THREE.Texture> => {
+  if (name === "night" || name === "dusk") return draw(name);
   if (!domes.has(name)) domes.set(name, new THREE.TextureLoader().loadAsync(`/env/${name}-sky.webp`).then((t) => { t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t; }));
   return domes.get(name)!;
 };
@@ -46,6 +51,7 @@ export class WorldView {
   built!: Built;
   lamps: Lamp[] = [];
   private lights: THREE.PointLight[] = [];
+  headlight = new THREE.SpotLight(0xffe2b0, 0, 75, 0.52, 0.75, 1.25);
   private sunAt = new THREE.Vector3(0, 1, 0);
   private trees!: ReturnType<typeof treeMeshes>;
   sky!: SkyPlan;
@@ -87,7 +93,7 @@ export class WorldView {
     v.sun.shadow.radius = 2.5;
     const reach = 34;
     Object.assign(v.sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 220 });
-    v.scene.add(v.sun, v.sun.target);
+    v.scene.add(v.sun, v.sun.target, v.headlight, v.headlight.target);
     for (let k = 0; k < (quality.level === "low" ? 0 : 4); k++) {
       const l = new THREE.PointLight(0xffb765, 0, 17, 1.6);
       v.lights.push(l);

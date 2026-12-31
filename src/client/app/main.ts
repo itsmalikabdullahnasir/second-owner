@@ -38,6 +38,8 @@ for (const g of ["all", "engine", "world", "tools", "music", "ui"] as const) sou
 sound.listen();
 
 async function begin() {
+  // Whoever closes the page on the grid has left the race.
+  if (store.state.entered) store.do({ t: "race", place: 99, time: 0, points: 0, touches: 0, helps: 0, harm: { dents: [], km: 0 } });
   load(0.1, "Looking for the key");
   try { stage = new Stage($<HTMLCanvasElement>("canvas#view") as unknown as HTMLCanvasElement, { ...QUALITY[guess()] }); }
   catch { what.textContent = "This browser can not show 3D pictures (WebGL2). Try a newer browser, or switch on graphics acceleration in its settings."; return; }
@@ -74,6 +76,8 @@ function title() {
 let top: HTMLElement | null = null, drawer: HTMLElement | null = null, goal: HTMLElement | null = null;
 function enter() {
   where = "garage"; garage.tagsOn = true; garage.home(); frameUi(); sound.inside(0.22); talks(); void online?.();
+  // The island is built in the background as soon as somebody is at home.
+  setTimeout(() => void import("./road.ts").then((m) => m.prepare(stage)).catch(() => undefined), 2500);
 }
 let online: (() => void) | null = null;
 /** Other parts of the game put their pages in here. */
@@ -183,19 +187,21 @@ async function turnKey() {
 }
 
 /** Out through the gate, and back again with whatever happened. */
-async function out(plan: import("./road.ts").Plan) {
+async function out(plan: import("./road.ts").Plan | undefined) {
   closeAll(); where = "work"; frameUi(); garage.hideTags(); stage.grade.uniforms.fade.value = 0.3;
-  const wait = h("div", { class: "call", style: "top:44%" }, "Opening the gate"); ui.append(wait);
+  const wait = h("div", { class: "call on", style: "top:44%" }), say = (t: string) => { wait.textContent = t; };
+  const back = async () => { trip?.dispose(); trip = null; await garage.sync(store.state); where = "garage"; near = false; garage.tagsOn = true; garage.home(); frameUi(); sound.inside(0.22); };
   try {
     const { Trip } = await import("./road.ts");
-    trip = await Trip.start(plan, { stage, store, say: (t: string) => { wait.textContent = t; } });
-    wait.remove(); where = "road"; near = false; garage.tagsOn = false;
-    const done = await trip.finished();
-    where = "work"; trip.dispose(); trip = null; stage.grade.uniforms.speed.value = 0;
-    await garage.sync(store.state); where = "garage"; garage.tagsOn = true; garage.home(); frameUi(); sound.inside(0.22); tell(done.news); talks();
+    while (plan) {
+      say("Opening the gate"); ui.append(wait); where = "work"; stage.grade.uniforms.fade.value = 0.15;
+      const now = await Trip.start(plan, { stage, store, say }); now.onchange = set; trip = now; wait.remove(); where = "road"; near = false; garage.tagsOn = false;
+      const done = await now.finished(); where = "work"; now.dispose(); trip = null; plan = done.next;
+      if (!plan) { await back(); tell(done.news); talks(); } else tell(done.news);
+    }
   } catch (e) {
-    console.error(e); wait.remove(); trip?.dispose(); trip = null; where = "garage"; garage.tagsOn = true; garage.home(); frameUi();
-    note("The road did not load. Check the connection and try again.", "bad");
+    wait.remove(); await back(); const why = (e as Error).message;
+    if ((e as Error).constructor.name === "Refused" || (e as { refused?: boolean }).refused) note(why, "bad"); else { console.error(e); note("The road did not load. Check the connection and try again.", "bad"); }
   }
 }
 
@@ -216,7 +222,7 @@ function set(k: keyof Settings) {
   if (k === "all" || k === "engine" || k === "world" || k === "tools" || k === "music" || k === "ui") sound.volume(k, s[k]);
   if (k === "calm") document.documentElement.dataset.calm = s.calm ? "1" : "0";
   if (k === "quality") { localStorage.removeItem("second-owner/pace"); note("The new picture quality is used after you load the page again."); }
-  trip?.settings(k);
+  trip?.settings();
 }
 
 store.on((s, a) => {

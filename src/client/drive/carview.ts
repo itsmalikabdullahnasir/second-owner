@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { SimCar } from "../../shared/sim.ts";
 import { staticSqueeze } from "../../shared/vehicle.ts";
 import type { CarModel } from "../car.ts";
+import type { SkinView } from "../garage/skin.ts";
 
 let shade: THREE.Texture | null = null;
 /** Soft shadow of a car seen from above: dark under the floor, darker at the tyres. */
@@ -20,6 +21,14 @@ export function contactPicture(): THREE.Texture {
   return shade;
 }
 
+let glow: THREE.Texture | null = null;
+const beamPicture = () => {
+  if (glow) return glow;
+  const c = document.createElement("canvas"); c.width = 128; c.height = 256; const g = c.getContext("2d")!; g.fillStyle = "#000"; g.fillRect(0, 0, 128, 256); g.globalCompositeOperation = "lighter"; g.filter = "blur(7px)";
+  for (const x of [42, 86]) { const r = g.createRadialGradient(x, 250, 4, x + (x - 64) * 0.3, 170, 170); r.addColorStop(0, "#8f7d55"); r.addColorStop(0.5, "#4a3f28"); r.addColorStop(1, "#000"); g.fillStyle = r; g.beginPath(); g.moveTo(x - 6, 256); g.lineTo(x + 6, 256); g.lineTo(x + 40, 20); g.lineTo(x - 40, 20); g.fill(); }
+  glow = new THREE.CanvasTexture(c); glow.colorSpace = THREE.SRGBColorSpace; return glow;
+};
+
 export class CarView {
   model: CarModel;
   sim: SimCar;
@@ -30,6 +39,10 @@ export class CarView {
   private mid: number;
   private rest: [number, number];
   lights = 0;
+  /** What is left of the headlamps after the walls. */
+  lampsLeft = 1;
+  skin: SkinView | null = null;
+  private beam: THREE.Mesh | null = null;
 
   constructor(sim: SimCar, model: CarModel, scene: THREE.Scene) {
     this.sim = sim;
@@ -65,11 +78,23 @@ export class CarView {
     const red = this.model.materials.lensRed as THREE.MeshPhysicalMaterial, clear = this.model.materials.reflector as THREE.MeshStandardMaterial;
     const braking = this.sim.input.brake > 0.05 && car.gear > 0 ? 1 : 0;
     if (red?.emissive) { red.emissive.set(0xff1a08); red.emissiveIntensity = braking * 2.6 + this.lights * 0.5; }
-    if (clear?.emissive) { clear.emissive.set(0xfff0d0); clear.emissiveIntensity = this.lights * 9; }
+    if (clear?.emissive) { clear.emissive.set(0xfff0d0); clear.emissiveIntensity = this.lights * 9 * this.lampsLeft; }
+  }
+
+  /** Light on the road in front. */
+  beamOn(v: number) {
+    if (v <= 0.02) { if (this.beam) this.beam.visible = false; return; }
+    if (!this.beam) {
+      const hz = this.sim.sheet.hull[2];
+      this.beam = new THREE.Mesh(new THREE.PlaneGeometry(9, 17).rotateX(-Math.PI / 2).rotateY(Math.PI).translate(0, 0.02, hz + 8.3), new THREE.MeshBasicMaterial({ map: beamPicture(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8, fog: false }));
+      this.beam.renderOrder = 2; this.contact.add(this.beam);
+    }
+    this.beam.visible = true; (this.beam.material as THREE.MeshBasicMaterial).color.setScalar(v * this.lampsLeft);
   }
 
   dispose(scene: THREE.Scene) {
     scene.remove(this.model.root, this.contact);
+    this.skin?.dispose(); this.beam?.geometry.dispose();
     this.contact.geometry.dispose();
   }
 }

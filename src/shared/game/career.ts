@@ -108,6 +108,7 @@ export type Action =
   | { t: "job"; id: string; ok: boolean }
   | { t: "drive"; car: string; harm: Harmed }
   | { t: "find"; spot: string }
+  | { t: "gull"; id: string }
   | { t: "sleep" }
   | { t: "choose"; end: "finish" | "give" | "sell" };
 
@@ -130,6 +131,12 @@ export const HIDEOUTS: { id: string; name: string; at: [number, number]; body: B
   { id: "crane", name: "Under the quarry crane", at: [-610, 470], body: "drover", state: 0.15, price: 0, line: "Take it, says the foreman. Please." },
   { id: "beach", name: "Boat shed, west beach", at: [-790, -440], body: "minnow", state: 0.12, price: 0, line: "The tide has been inside. More than once." },
   { id: "manor", name: "Coach house on the north road", at: [120, 800], body: "kestrel", state: 0.14, price: 5200, line: "Low, black with dust, and very quiet." },
+];
+
+/** Twelve tin gulls that somebody hid all over the island. */
+export const GULLS: { id: string; at: [number, number] }[] = [
+  { id: "g1", at: [-196, -590] }, { id: "g2", at: [470, -560] }, { id: "g3", at: [182, -384] }, { id: "g4", at: [-400, -180] }, { id: "g5", at: [-836, -330] }, { id: "g6", at: [-648, 590] },
+  { id: "g7", at: [-222, 330] }, { id: "g8", at: [420, 50] }, { id: "g9", at: [560, 272] }, { id: "g10", at: [745, 520] }, { id: "g11", at: [795, -380] }, { id: "g12", at: [40, 292] },
 ];
 
 export function newCareer(seed: number, name = "You"): State {
@@ -514,6 +521,12 @@ function act(s: State, a: Action, news: News[]) {
       const car = makeCar(d, `c${s.next++}`, h.body, h.state, s.day); car.paid = h.price; car.alive = false;
       write(car, { day: s.day, kind: "sold", by: s.name, text: `Found: ${h.name}. ${h.line}`, price: h.price });
       s.cars = [...s.cars, car]; news.push({ kind: "stamp", text: "FOUND" });
+      return;
+    }
+    case "gull": {
+      const g = need(GULLS.find((x) => x.id === a.id), "Nothing is there."); if (s.spots.includes(g.id)) no("You have that one.");
+      s.spots.push(g.id); const n = s.spots.filter((x) => /^g\d+$/.test(x)).length; s.money += 25; news.push({ kind: "money", text: `Tin gull ${n} of ${GULLS.length}`, amount: 25 });
+      if (n === GULLS.length) { s.money += 600; s.rep = clamp(s.rep + 4); news.push({ kind: "stamp", text: "ALL TWELVE" }, { kind: "money", text: "Mrs Marsh made them. She pays what she promised", amount: 600 }); }
       return;
     }
     case "sleep": {

@@ -31,7 +31,13 @@ const nearest = (r: Road, p: P) => {
   return best;
 };
 
+const built = new WeakMap<Land, Map<string, Track>>();
 export function buildTrack(land: Land, id: string): Track {
+  let mine = built.get(land); if (!mine) built.set(land, (mine = new Map()));
+  let t = mine.get(id); if (!t) mine.set(id, (t = makeTrack(land, id)));
+  return t;
+}
+function makeTrack(land: Land, id: string): Track {
   const plan = CIRCUITS.find((c) => c.id === id) as CircuitPlan;
   const centre: Corridor[] = [];
   for (const [road, from, to, dir] of plan.legs) {
@@ -51,54 +57,50 @@ export function buildTrack(land: Land, id: string): Track {
 }
 
 /** A line for any chain of places: drives between two spots, the drift grounds, the drag strip. */
-export function pathTrack(land: Land, id: string, name: string, points: P[], half: number, closed: boolean, grip = 1, laps = 1): Track {
+export function pathTrack(land: Land, id: string, name: string, points: P[], half: number, closed: boolean, grip = 1, laps = 1, straight = false): Track {
   const centre: Corridor[] = [];
   for (let k = 0; k < points.length - (closed ? 0 : 1); k++) {
     const a = points[k], b = points[(k + 1) % points.length], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2));
     for (let q = 0; q < n; q++) centre.push({ x: a[0] + ((b[0] - a[0]) * q) / n, z: a[1] + ((b[1] - a[1]) * q) / n, half, grip });
   }
   if (!closed) centre.push({ x: points[points.length - 1][0], z: points[points.length - 1][1], half, grip });
-  return lineThrough(land, centre, { id, name, laps, closed });
+  return lineThrough(land, centre, { id, name, laps, closed }, straight);
 }
 
-function lineThrough(land: Land, centre: Corridor[], plan: Track["plan"]): Track {
+function lineThrough(land: Land, centre: Corridor[], plan: Track["plan"], straight = false): Track {
   const closed = plan.closed, margin = 1.35;
-  const grid = new Map<string, Corridor[]>();
-  for (const c of centre) {
-    const key = `${Math.floor(c.x / 12)},${Math.floor(c.z / 12)}`;
-    grid.set(key, [...(grid.get(key) ?? []), c]);
-  }
-  const close = (x: number, z: number): [Corridor | null, number] => {
-    let best: Corridor | null = null, d = Infinity;
-    const gx = Math.floor(x / 12), gz = Math.floor(z / 12);
-    for (let r = 1; r < 5 && !best; r += 3)
-      for (let i = gx - r; i <= gx + r; i++) for (let j = gz - r; j <= gz + r; j++) for (const c of grid.get(`${i},${j}`) ?? []) {
-        const e = Math.hypot(c.x - x, c.z - z) - c.half;
-        if (e < d) { d = e; best = c; }
-      }
-    return [best, d];
+  // Each square of twelve metres knows the pieces of road in and around it.
+  const cell = 12, key = (i: number, j: number) => (i + 512) * 1024 + (j + 512), own = new Map<number, Corridor[]>(), around = new Map<number, Corridor[]>();
+  for (const c of centre) { const k = key(Math.floor(c.x / cell), Math.floor(c.z / cell)), l = own.get(k); if (l) l.push(c); else own.set(k, [c]); }
+  const gather = (i: number, j: number, r: number) => { const l: Corridor[] = []; for (let a = i - r; a <= i + r; a++) for (let b = j - r; b <= j + r; b++) { const o = own.get(key(a, b)); if (o) l.push(...o); } return l; };
+  let away = Infinity;
+  /** The nearest piece of road; `away` is then the distance to its edge, negative inside. */
+  const close = (x: number, z: number): Corridor | null => {
+    const i = Math.floor(x / cell), j = Math.floor(z / cell), k = key(i, j); let l = around.get(k);
+    if (!l) { l = gather(i, j, 1); if (!l.length) l = gather(i, j, 4); around.set(k, l); }
+    let best: Corridor | null = null; away = Infinity;
+    for (let q = 0; q < l.length; q++) { const c = l[q], dx = c.x - x, dz = c.z - z, e = Math.sqrt(dx * dx + dz * dz) - c.half; if (e < away) { away = e; best = c; } }
+    return best;
   };
   let pts: P[] = centre.map((c) => [c.x, c.z]);
   // The line with the least bend inside the road, coarse first, then finer.
-  for (const [every, rounds] of [[16, 900], [8, 700], [GAP, 500]] as const) {
+  for (const [every, rounds] of straight ? [] : ([[16, 900], [8, 700], [GAP, 500]] as const)) {
     pts = spread(pts, closed, every);
-    const n = pts.length;
+    const n = pts.length, px = Float64Array.from(pts, (p) => p[0]), pz = Float64Array.from(pts, (p) => p[1]), ox = new Float64Array(n), oz = new Float64Array(n), first = closed ? 0 : 2, last = n - first;
     for (let round = 0; round < rounds; round++) {
-      const old = pts.map((p) => [p[0], p[1]] as P);
-      for (let k = closed ? 0 : 2; k < n - (closed ? 0 : 2); k++) {
-        const g = (q: number) => old[closed ? (q + n) % n : q];
-        for (const j of [0, 1] as const) {
-          const d = g(k - 2)[j] - 4 * g(k - 1)[j] + 6 * g(k)[j] - 4 * g(k + 1)[j] + g(k + 2)[j];
-          pts[k][j] = g(k)[j] - 0.055 * d + 0.012 * (g(k - 1)[j] + g(k + 1)[j] - 2 * g(k)[j]);
-        }
-        const [c, d] = close(pts[k][0], pts[k][1]);
-        if (c && d > -margin) {
-          const l = Math.hypot(pts[k][0] - c.x, pts[k][1] - c.z) || 1, over = d + margin;
-          pts[k][0] -= ((pts[k][0] - c.x) / l) * over;
-          pts[k][1] -= ((pts[k][1] - c.z) / l) * over;
+      ox.set(px); oz.set(pz);
+      for (let k = first; k < last; k++) {
+        const a = k > 1 ? k - 2 : k - 2 + n, b = k > 0 ? k - 1 : n - 1, c = k < n - 1 ? k + 1 : 0, d = k < n - 2 ? k + 2 : k + 2 - n;
+        px[k] = ox[k] - 0.055 * (ox[a] - 4 * ox[b] + 6 * ox[k] - 4 * ox[c] + ox[d]) + 0.012 * (ox[b] + ox[c] - 2 * ox[k]);
+        pz[k] = oz[k] - 0.055 * (oz[a] - 4 * oz[b] + 6 * oz[k] - 4 * oz[c] + oz[d]) + 0.012 * (oz[b] + oz[c] - 2 * oz[k]);
+        const near = close(px[k], pz[k]);
+        if (near && away > -margin) {
+          const dx = px[k] - near.x, dz = pz[k] - near.z, l = Math.sqrt(dx * dx + dz * dz) || 1, over = away + margin;
+          px[k] -= (dx / l) * over; pz[k] -= (dz / l) * over;
         }
       }
     }
+    pts = Array.from(px, (x, k) => [x, pz[k]] as P);
   }
   pts = spread(pts, closed, GAP);
   const n = pts.length, F = () => new Float32Array(n);
@@ -111,10 +113,10 @@ function lineThrough(land: Land, centre: Corridor[], plan: Track["plan"]): Track
     if (closed || k < n - 1) t.length += Math.hypot(at(k + 1)[0] - x, at(k + 1)[1] - z);
     for (const [side, room] of [[1, t.left], [-1, t.right]] as const) {
       let w = 0;
-      while (w < 14 && close(x + t.dz[k] * w * side, z - t.dx[k] * w * side)[1] < -0.2) w += 0.4;
+      while (w < 14 && (close(x + t.dz[k] * w * side, z - t.dx[k] * w * side), away < -0.2)) w += 0.4;
       room[k] = w;
     }
-    t.grip[k] = close(x, z)[0]?.grip ?? 1;
+    t.grip[k] = close(x, z)?.grip ?? 1;
   }
   const raw = F();
   for (let k = 0; k < n; k++) {

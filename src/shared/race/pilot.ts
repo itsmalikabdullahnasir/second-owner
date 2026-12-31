@@ -34,6 +34,9 @@ export class Pilot {
   private lastS = -1;
   /** Everybody drives a little slower than possible, on purpose or not. */
   hold = false;
+  /** Everyday traffic keeps to its own side and to a speed. */
+  lane = 0;
+  cap = Infinity;
   done = false;
 
   me: SimCar;
@@ -72,7 +75,7 @@ export class Pilot {
     // ---- who is around ----
     const room = { left: t.left[this.k] - 1.1, right: t.right[this.k] - 1.1 };
     let slowTo = Infinity, crowd = 0;
-    this.want = 0;
+    this.want = this.lane;
     for (const o of others) {
       if (o === me) continue;
       const dx = o.body.position[0] - b.position[0], dz = o.body.position[2] - b.position[2];
@@ -119,7 +122,7 @@ export class Pilot {
     // Wide of the line: lift until the car is back.
     const wide = Math.abs(here.off - this.offset);
     if (wide > 1.6) target *= Math.max(0.55, 1 - (wide - 1.6) * 0.09);
-    target = Math.min(target, slowTo);
+    target = Math.min(target, slowTo, this.cap);
     const diff = target - speed;
     const sliding = Math.max(me.car.wheels[2].slide, me.car.wheels[3].slide) > s.peak[1] * 1.6;
     if (diff < -0.35) { input.brake = Math.min(1, -diff * (0.32 + this.nature.nerve * 0.12)); input.throttle = 0; }

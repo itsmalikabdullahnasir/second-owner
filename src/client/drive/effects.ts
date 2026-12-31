@@ -34,7 +34,7 @@ export class Effects {
         float h( vec2 p ) { return fract( sin( dot( p, vec2( 12.9, 78.2 ) ) ) * 43758.5 ); }
         float n( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); return mix( mix( h( i ), h( i + vec2( 1, 0 ) ), f.x ), mix( h( i + vec2( 0, 1 ) ), h( i + 1. ), f.x ), f.y ); }
         void main() { float r = length( q ); float a = smoothstep( 1., .1, r + n( q * 2.4 + d.z * 7. ) * .55 - .2 ) * d.x;
-          vec3 c = d.y < .5 ? vec3( .72 ) : d.y < 1.5 ? vec3( .60, .50, .36 ) : d.y < 2.5 ? vec3( .66, .72, .76 ) : vec3( .05 );
+          vec3 c = d.y < .5 ? vec3( .72 ) : d.y < 1.5 ? vec3( .60, .50, .36 ) : d.y < 2.5 ? vec3( .66, .72, .76 ) : d.y < 3.5 ? vec3( .05 ) : vec3( 9., 4.2, 1.2 ) / max( light, .05 );
           gl_FragColor = vec4( c * light * ( .8 + .35 * q.y ), a ); }`,
     }), PUFFS);
     this.mesh.frustumCulled = false;
@@ -89,7 +89,8 @@ export class Effects {
       const t = p.age / p.life;
       p.v.multiplyScalar(Math.exp(-dt * 1.6));
       p.p.addScaledVector(p.v, dt);
-      const s = p.size + t * (p.kind === 2 ? 1.4 : 2.6);
+      if (p.kind === 4) p.v.y -= dt * 9;
+      const s = p.kind === 4 ? p.size : p.size + t * (p.kind === 2 ? 1.4 : 2.6);
       this.mesh.setMatrixAt(k, M.makeScale(s, s, s).setPosition(p.p));
       this.data.setXYZW(k, p.a * Math.min(1, t * 8) * (1 - t) ** 1.4, p.kind, p.life * 40 + t * 0.6, 0);
       k++;
