@@ -1,0 +1,28 @@
+import type { Settings, Store } from "../app/store.ts";
+import { sound, type Group } from "../audio/sound.ts";
+import { ACTIONS, KEYS, type Action } from "../drive/input.ts";
+import { add, h, sheet, type Sheet } from "./dom.ts";
+
+const NAMES: Record<Action, string> = { throttle: "Throttle", brake: "Brake and reverse", left: "Left", right: "Right", handbrake: "Handbrake", up: "Gear up", down: "Gear down", camera: "Camera", reset: "Back on the road", lights: "Lights", horn: "Horn", look: "Look back", pause: "Pause", map: "Map" };
+export const keyName = (c: string) => c.replace(/^Key|^Digit/, "").replace("Arrow", "").replace("Left", c.startsWith("Arrow") ? "←" : " left").replace("Right", c.startsWith("Arrow") ? "→" : " right").replace("Up", "↑").replace("Down", "↓") || c;
+
+export function settingsSheet(store: Store, change: (k: keyof Settings) => void, more: () => HTMLElement | null = () => null): Sheet {
+  let wait: Action | null = null, tab = "sound";
+  const s = sheet("Settings", (body) => {
+    const t = store.settings, set = <K extends keyof Settings>(k: K, v: Settings[K]) => { store.keep({ [k]: v } as Partial<Settings>); change(k); };
+    const slide = (k: "all" | Group | "shake" | "blur", name: string) => h("label", { class: "field" }, h("span", { class: "row" }, name, h("b", { class: "num right" }, `${Math.round(t[k] * 100)}`)), h("input", { type: "range", min: "0", max: "1", step: "0.05", value: String(t[k]), "data-key": k, oninput: (e: Event) => { const v = Number((e.target as HTMLInputElement).value); (e.target as HTMLElement).previousElementSibling!.querySelector("b")!.textContent = String(Math.round(v * 100)); set(k, v); } }));
+    const tick = (k: "calm" | "light" | "abs" | "traction" | "stability" | "autoGears" | "line" | "radio", name: string, why = "") => h("label", { class: "row", style: "align-items:flex-start;flex-wrap:nowrap" }, h("input", { type: "checkbox", checked: t[k], "data-key": k, onchange: (e: Event) => set(k, (e.target as HTMLInputElement).checked) }), h("span", null, name, why && h("span", { class: "quiet" }, h("br"), why)));
+    const pick = <K extends "quality" | "unit" | "camera" | "touch">(k: K, name: string, list: [Settings[K], string][]) => h("label", { class: "field" }, name, h("select", { "data-key": k, onchange: (e: Event) => set(k, (e.target as HTMLSelectElement).value as Settings[K]) }, list.map(([v, n]) => h("option", { value: v, selected: t[k] === v }, n))));
+    add(body, h("div", { class: "tabs", role: "tablist" }, [["sound", "Sound"], ["look", "Picture"], ["help", "Driving"], ["keys", "Keys"], ["life", "Your life here"]].map(([k, n]) => h("button", { role: "tab", "aria-selected": String(tab === k), onclick: () => { tab = k; wait = null; s.draw(); } }, n))));
+    const box = h("div", { class: "stack", style: "max-width:640px" });
+    if (tab === "sound") add(box, slide("all", "Everything"), slide("engine", "Engines"), slide("world", "Tyres, wind, rain"), slide("tools", "Workshop"), slide("music", "Music"), slide("ui", "Paper and stamps"), tick("radio", "Radio is on"));
+    if (tab === "look") add(box, pick("quality", "Picture quality", [["auto", "Automatic: keeps it smooth"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]]), pick("unit", "Speed in", [["kmh", "km/h"], ["mph", "mph"]]), pick("camera", "Camera when driving", [["chase", "Behind the car"], ["bonnet", "On the bonnet"], ["cockpit", "At the wheel"]]), slide("shake", "Camera shake"), slide("blur", "Motion blur"), tick("calm", "Less movement", "Paper and stamps appear at once, no blur, no shake."));
+    if (tab === "help") add(box, h("p", null, "Each helper that is off earns 4 more in every 100 prize money."), tick("abs", "Braking help", "The wheels do not lock."), tick("traction", "Traction help", "The wheels do not spin."), tick("stability", "Stability", "Catches the car before it turns round."), tick("autoGears", "Automatic gears"), tick("line", "Braking line", "Paint marks on the road where you should brake."), tick("light", "Light damage only", "Bumps leave marks, but the car keeps driving well."), pick("touch", "Buttons on the screen", [["auto", "When you touch the screen"], ["on", "Always"], ["off", "Never"]]));
+    if (tab === "keys") add(box, h("p", { class: "quiet" }, "Choose one, then press the new key. A gamepad works without settings: triggers, left stick, A for the handbrake, shoulder buttons for gears."), h("table", null, ACTIONS.map((a) => { const keys = t.keys[a] ?? KEYS[a]; return h("tr", null, h("td", null, NAMES[a]), h("td", null, h("button", { class: "tape", "data-key": a, onclick: () => { wait = a; s.draw(); } }, wait === a ? "press a key…" : keys.map(keyName).join(" or ")))); })), h("button", { class: "tape", style: "justify-self:start", onclick: () => { store.keep({ keys: {} }); change("keys"); s.draw(); } }, "Back to the usual keys"));
+    if (tab === "life") add(box, more(), h("p", { class: "quiet" }, "Everything is kept in this browser, and on the server once you have been online. To go on with another device, use the recovery code under Letters."));
+    add(body, box);
+  }, { onclose: () => removeEventListener("keydown", hear, true) });
+  const hear = (e: KeyboardEvent) => { if (!wait) return; e.preventDefault(); e.stopImmediatePropagation(); const a = wait; wait = null; if (e.code !== "Escape") { const keys = { ...store.settings.keys }; for (const k of ACTIONS) if (k !== a) { const l = keys[k] ?? KEYS[k]; if (l.includes(e.code) && l.length > 1) keys[k] = l.filter((x) => x !== e.code); } keys[a] = [e.code, ...KEYS[a].filter((x) => x !== e.code && x.startsWith("Arrow"))]; store.keep({ keys }); change("keys"); sound.play("bolt"); } s.draw(); };
+  addEventListener("keydown", hear, true);
+  return s;
+}

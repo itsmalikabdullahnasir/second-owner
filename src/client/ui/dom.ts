@@ -13,6 +13,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props?: Props |
   put(e, kids);
   return e;
 }
+export const add = (e: Element, ...kids: Kid[]) => { put(e, kids); return e; };
 const put = (e: Element, kids: Kid[]) => { for (const k of kids) { if (k === false || k === null || k === undefined) continue; if (Array.isArray(k)) put(e, k); else e.append(k instanceof Node ? k : String(k)); } };
 export const fill = (e: Element, ...kids: Kid[]) => { e.replaceChildren(); put(e, kids); return e; };
 export const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!;
