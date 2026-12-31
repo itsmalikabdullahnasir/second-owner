@@ -1,63 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { gradeOf, runs, specOf, worth, type Car } from "../src/shared/game/cars.ts";
-import { apply, has, newCareer, nextStep, overhaulPrice, room, TOOLS, type Action, type State } from "../src/shared/game/career.ts";
-import { EVENTS, LIMIT } from "../src/shared/game/events.ts";
+import { HABITS, live, wealth } from "./bots.ts";
+import { gradeOf, specOf, worth, type Car } from "../src/shared/game/cars.ts";
+import { apply, newCareer, nextStep, overhaulPrice, type Action } from "../src/shared/game/career.ts";
 import { Dice } from "../src/shared/game/random.ts";
 import { PARTS, SLOTS, STANDARD } from "../src/shared/parts.ts";
 import { BODIES } from "../src/shared/bodies.ts";
-
-interface Habit { name: string; care: number; races: number; skill: number; tells: boolean; hours: number; auction: number; jobs: number; greedy: number }
-const HABITS: Habit[] = [
-  { name: "careful restorer", care: 0.92, races: 0.1, skill: 0.4, tells: true, hours: 9, auction: 0.4, jobs: 0.2, greedy: 1.05 },
-  { name: "quick flipper", care: 0.55, races: 0, skill: 0, tells: false, hours: 9, auction: 0.8, jobs: 0, greedy: 1.25 },
-  { name: "racer", care: 0.75, races: 0.8, skill: 0.6, tells: true, hours: 10, auction: 0.4, jobs: 0.1, greedy: 1.0 },
-  { name: "bad racer", care: 0.7, races: 0.8, skill: 0.08, tells: true, hours: 10, auction: 0.3, jobs: 0.3, greedy: 1.0 },
-  { name: "beginner", care: 0.45, races: 0.3, skill: 0.15, tells: true, hours: 5, auction: 0.2, jobs: 0.5, greedy: 1.4 },
-  { name: "driver for others", care: 0.6, races: 0, skill: 0, tells: true, hours: 9, auction: 0, jobs: 1, greedy: 0.95 },
-];
-
-function live(seed: number, h: Habit, days: number) {
-  let s: State = newCareer(seed); const d = new Dice(seed * 77 + 5), track = { low: 0, tools: {} as Record<string, number>, maxDay: 0 };
-  const go = (a: Action) => { const r = apply(s, a); if (r.ok) s = r.state; return r.ok; };
-  for (let day = 0; day < days; day++) {
-    for (let k = 0; k < 14 && s.hour < 8 + h.hours; k++) {
-      const before = JSON.stringify([s.money, s.hour, s.cars.length]);
-      for (const w of [...s.waiting]) go({ t: "heard", id: w });
-      const car = s.cars.find((c) => (nextStep(c) && !(nextStep(c) === "polish" && s.steps[c.id]?.polish)) || !runs(c));
-      if (d.chance(h.jobs) && s.jobs.length && s.money < 1500) go({ t: "job", id: s.jobs[0].id, ok: d.chance(0.7 + h.skill * 0.3) });
-      else if (car) {
-        const st = nextStep(car);
-        const dead = (["battery", "engine", "carb", "gearbox", "tyres", "brakes"] as const).find((x) => car.parts[x].c < 35);
-        if (dead) { const u = s.shelf.find((x) => PARTS.find((p) => p.id === x.id)!.slot === dead && x.c > 50); if (u) go({ t: "fit", car: car.id, uid: u.uid }); else if (!go({ t: "overhaul", car: car.id, slot: dead })) go({ t: "job", id: s.jobs[0]?.id ?? "", ok: true }); }
-        else if (st && !(st === "polish" && s.steps[car.id]?.polish)) { const q = Math.min(1, Math.max(0, h.care + d.between(-0.12, 0.1))); if (!go({ t: "work", car: car.id, step: st, q, coat: { colour: "#a3271f", finish: "gloss" } }) && s.jobs.length) go({ t: "job", id: s.jobs[0].id, ok: true }); }
-        else go({ t: "start", car: car.id });
-      }
-      const ready = s.cars.filter((c) => !c.apart && runs(c) && !nextStep(c));
-      for (const c of ready) if (!c.alive) go({ t: "start", car: c.id });
-      if (ready.length && d.chance(h.races)) { const e = d.pick(EVENTS.filter((x) => x.kind === "lap" && x.rep <= s.rep && gradeOf(ready[0]).score <= LIMIT[x.grade])); if (e && go({ t: "enter", event: e.id, car: ready[0].id })) go({ t: "race", place: d.chance(h.skill) ? 1 : d.int(2, 5), time: 120, points: 0, touches: d.int(0, 2), helps: 0, harm: { dents: d.chance(0.3) ? [{ x: 60, y: 60, z: 150, nx: -1, nz: 0, r: 20, d: d.int(2, 12) }] : [], km: 4 } }); }
-      for (const p of s.people) for (const c of ready.filter((x) => s.cars.includes(x) && !x.safe)) {
-        if (!s.people.includes(p) || !s.cars.some((x) => x.id === c.id)) continue;
-        if (!go({ t: "show", who: p.id, car: c.id, tell: h.tells })) continue;
-        const aim = worth(c, s.day) * h.greedy;
-        for (let t = 0; t < 5 && s.talk && !s.talk.over; t++) if (s.talk.offer > c.paid * 1.05 && (s.talk.offer >= aim * 0.97 || t > 1)) go({ t: "take" }); else go({ t: "ask", price: Math.max(50, aim * (1.1 - t * 0.06)) });
-        go({ t: "bye" });
-      }
-      if (s.cars.length < room(s) && s.money > 250) {
-        const l = s.lots.map((x) => ({ x, need: Math.max(...x.bidders.map((b) => b.limit)) + 10 })).filter((x) => x.need < s.money * 0.75 && x.need < worth(x.x.car, s.day) * 1.02).sort((a, b) => a.need - b.need)[0];
-        if (l && d.chance(h.auction)) go({ t: "bid", lot: l.x.id, price: Math.max(l.need, l.x.start) }); else if (s.yard && s.yard.price < s.money * 0.8) go({ t: "yard" });
-      }
-      if (!s.cars.length) go({ t: "yard" });
-      const next = TOOLS.find((t) => !has(s, t.id) && (t.rep ?? 0) <= s.rep && (!t.needs || has(s, t.needs)) && t.price < s.money * 0.45);
-      if (next && go({ t: "tool", id: next.id })) track.tools[next.id] = s.day;
-      if (before === JSON.stringify([s.money, s.hour, s.cars.length])) { if (s.cars.length && d.chance(0.12) && s.money < 60) go({ t: "scrap", car: s.cars[0].id }); break; }
-      expect(s.money).toBeGreaterThanOrEqual(0);
-      expect(Number.isFinite(s.money)).toBe(true);
-    }
-    go({ t: "sleep" });
-  }
-  return { s, track };
-}
-const wealth = (s: State) => s.money + s.cars.reduce((t, c) => t + worth(c, s.day), 0) + TOOLS.filter((t) => has(s, t.id)).reduce((t, x) => t + x.price, 0);
 
 describe("hundreds of lives", () => {
   for (const h of HABITS) it(h.name, () => {

@@ -250,7 +250,7 @@ export function todo(car: Car, step: Step): number {
   }
 }
 export function nextStep(car: Car): Step | null {
-  const least: Record<Step, number> = { wash: 25, strip: 50, sand: 12, weld: 8, fill: 12, prime: 8, paint: 22, polish: 25, refit: 50 };
+  const least: Record<Step, number> = { wash: 25, strip: 50, sand: 12, weld: 8, fill: 12, prime: 8, paint: 22, polish: 38, refit: 50 };
   for (const st of STEPS) if (todo(car, st) > least[st]) return st;
   return null;
 }
@@ -280,7 +280,7 @@ function work(s: State, a: Extract<Action, { t: "work" }>, d: Dice, news: News[]
       k.rust = 0;
       k.paint = Math.round(clamp((48 + 52 * q) * (0.85 + 0.15 * sealed) - k.dirt * 0.25 - k.hole * 0.1));
       k.bare = 0; k.prime = 0;
-      k.shine = Math.round(clamp(52 + q * 26));
+      k.shine = Math.round(clamp(34 + q * 14));
     }
     if (step === "paint" && bumper) { k.bare = 0; k.prime = 0; k.rust = 0; }
     if (step === "polish") k.shine = Math.round(Math.max(k.shine, k.shine + (100 - k.dirt * 0.4 - k.rust * 0.2 - k.shine) * q));
