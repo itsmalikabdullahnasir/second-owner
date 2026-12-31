@@ -29,16 +29,16 @@ export interface Part {
 
 const power = (f: number, high = f) => (s: Spec, c: number) => { const top = s.torque[s.torque.length - 1][0]; s.torque = s.torque.map(([r, t]) => [r, t * (1 + ((f - 1) * (1 - r / top) + (high - 1) * (r / top)) * (0.4 + 0.6 * c))]); };
 const revs = (n: number) => (s: Spec, _c?: number) => { const k = (s.redline + n) / s.redline; s.redline += n; s.torque = s.torque.map(([r, t]) => [r * k, t]); };
-const weightAt = (s: Spec, kg: number, z: number, y: number) => {
-  // Move the centre of mass; the wheels stay where they are.
-  const m = s.mass + kg, was = 0, now = (was * s.mass + kg * (z - (s.b - s.a) * 0)) / m, base = s.a + s.b;
+/** Adds weight at a place: metres in front of the middle between the axles, and above the ground. */
+export function addWeight(s: Spec, kg: number, z: number, y: number) {
+  const base = s.a + s.b, m = s.mass + kg, was = base / 2 - s.a, now = (was * s.mass + z * kg) / m;
   s.cg = (s.cg * s.mass + y * kg) / m;
-  s.a = Math.max(0.2 * base, Math.min(0.8 * base, s.a - now));
+  s.a = Math.max(0.25 * base, Math.min(0.75 * base, base / 2 - now));
   s.b = base - s.a;
   const k = m / s.mass;
-  s.inertia = [s.inertia[0] * k, s.inertia[1] * k + Math.abs(kg) * z * z * Math.sign(kg) * 0.4, s.inertia[2] * k];
+  s.inertia = [s.inertia[0] * k + kg * z * z * 0.7, s.inertia[1] * k + kg * z * z * 0.7, s.inertia[2] * k];
   s.mass = m;
-};
+}
 /** Where the weight of each slot sits: metres in front of the middle between the axles, and above the ground. */
 const PLACE: Record<Slot, [number, number]> = { engine: [1.05, 0.55], head: [1.05, 0.75], camshaft: [1.05, 0.7], carb: [1, 0.8], turbo: [0.9, 0.6], exhaust: [-0.6, 0.3], radiator: [1.5, 0.5], flywheel: [0.7, 0.45], gearbox: [0.4, 0.4], diff: [-1.1, 0.3], brakes: [0.4, 0.3], bias: [0.3, 0.6], springs: [0, 0.4], dampers: [0, 0.4], bars: [0, 0.3], tyres: [0, 0.3], wheels: [0, 0.3], bonnet: [1.1, 0.9], bumpers: [0, 0.5], glass: [-0.2, 1.1], spoiler: [-1.7, 1], seats: [-0.2, 0.6], cage: [-0.2, 0.9], wheel: [0.3, 0.9], battery: [1.2, 0.6], lamps: [1.6, 0.6] };
 
@@ -147,7 +147,6 @@ export const STANDARD: Record<Slot, string> = Object.fromEntries(SLOTS.map((s) =
 
 /** Standard weights that a mid-engined car puts elsewhere. */
 export const placeOf = (slot: Slot, body: BodyId): [number, number] => (body === "kestrel" && (slot === "engine" || slot === "head" || slot === "camshaft" || slot === "carb" || slot === "turbo") ? [-0.75, 0.5] : PLACE[slot]);
-export const addWeight = weightAt;
 
 /** Highest power in kilowatts with the engine speed it needs. */
 export function peakPower(s: Spec): { kw: number; hp: number; rpm: number; nm: number } {

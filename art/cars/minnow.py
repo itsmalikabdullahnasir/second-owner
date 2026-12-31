@@ -55,7 +55,8 @@ def build(glb):
         lk = dict(u=(0, s, 0), w=(0, 0, 1), look=(-1, 0, 0))
         b.lamp(both(stencil(rounded([(0.560, 0.675), (0.80, 0.675), (0.80, 0.835), (0.560, 0.835)], 0.014), **lk, least=-0.25), lambda x, a, z: x + 1.615), name, "lensRed", deep=0.025)
         b.lamp(both(stencil(rounded([(0.560, 0.590), (0.80, 0.590), (0.80, 0.670), (0.560, 0.670)], 0.014), **lk, least=-0.25), lambda x, a, z: x + 1.615), name, "lensAmber", deep=0.025)
-    hatch = b.take(stencil(rounded([(-0.545, 0.575), (0.545, 0.575), (0.552, 0.86), (0.468, 1.338), (-0.468, 1.338), (-0.552, 0.86)], 0.035), **back, least=0.12))
+    gate = stencil(rounded([(-0.545, 0.575), (0.545, 0.575), (0.552, 0.86), (0.468, 1.338), (-0.468, 1.338), (-0.552, 0.86)], 0.035), **back, least=0.12)
+    hatch = b.take(lambda v, n: np.maximum(gate(v, n), v[:, 0] + 0.8))
     hatch = b.glass(hatch, stencil(rounded([(-0.492, 0.925), (0.492, 0.925), (0.432, 1.285), (-0.432, 1.285)], 0.05), **back, least=0.12), "boot")
     b.put("boot", "paint", hem(hatch))
     # Bonnet
@@ -94,7 +95,8 @@ def build(glb):
     # Front wings can be taken off
     wing = [(0.765, 0.20), (0.765, 0.80), (0.80, 1.2), (1.95, 1.2), (1.95, 0.20)]
     for s in (1, -1):
-        w = b.take(both(side(wing, s, least=-0.4), lambda x, a, z: 0.672 - a), 0.0035)
+        cut = both(side(wing, s, least=-0.4), lambda x, a, z: 0.672 - a)
+        w = b.take(lambda v, n, cut=cut, s=s: np.maximum(cut(v, n), 0.1 - s * v[:, 1]), 0.0035)
         b.put("wingL" if s > 0 else "wingR", "paint", hem(w, depth=0.02))
     # Fuel flap
     t = np.linspace(0, 2 * np.pi, 40, endpoint=False)
@@ -126,13 +128,13 @@ def build(glb):
     # Exhaust tip
     b.put("exhaust", "steel", Mesh(*(lambda m: (m.v[:, [1, 0, 2]] + [-1.72, 0.45, 0.20], m.n[:, [1, 0, 2]], m.t[:, ::-1]))(lathe([(0.019, -0.07), (0.019, 0.18), (0.019, 0.18), (0.024, 0.18), (0.024, 0.18), (0.024, -0.07)], 24))))
     cabin(b)
-    order = {"shell": (0, 0, 0), "doorL": (0.72, 0.74, 0.6), "doorR": (0.72, -0.74, 0.6), "bonnet": (0.93, 0, 0.88), "boot": (-1.38, 0, 1.33), "bumperF": (1.75, 0, 0.42), "bumperR": (-1.70, 0, 0.42), "wingL": (1.2, 0.7, 0.6), "wingR": (1.2, -0.7, 0.6), "lampL": (1.75, 0.5, 0.6), "lampR": (1.75, -0.5, 0.6), "tailL": (-1.7, 0.65, 0.7), "tailR": (-1.7, -0.65, 0.7), "grille": (1.78, 0, 0.6)}
+    order = {"shell": (0, 0, 0), "doorL": (0.72, 0.74, 0.6), "doorR": (0.72, -0.74, 0.6), "bonnet": (0.93, 0, 0.88), "boot": (-1.38, 0, 1.33), "bumperF": (1.75, 0, 0.42), "bumperR": (-1.70, 0, 0.42), "wingL": (1.2, 0.7, 0.6), "wingR": (1.2, -0.7, 0.6), "lampL": (1.75, 0.5, 0.6), "lampR": (1.75, -0.5, 0.6), "tailL": (-1.7, 0.65, 0.7), "tailR": (-1.7, -0.65, 0.7), "grille": (1.78, 0, 0.6), "steering": (0.33, 0.345, 0.80)}
     for name, mats in b.parts.items():
         for k in ("paint", "plastic"):
             if k in mats:
                 mats[k] = unwrap(mats[k])
         glb.add(name, mats, order.get(name, (0, 0, 0)))
-    glb.save_info = {"wheels": WHEELS, "driver": [-0.12, 0.35, 1.12]}
+    glb.save_info = {"wheels": WHEELS, "driver": [-0.12, 0.35, 1.12], "mounts": {"engine": [1.22, 0, 0.36], "spoiler": [-1.44, 0, 1.352, 0.47], "seats": [[-0.10, 0.345, 0.42], [-0.10, -0.345, 0.42]], "cage": [-0.50, 0.53, 1.27, 0.255], "exhaust": [-1.90, 0.45, 0.20]}}
 
 
 def cabin(b):

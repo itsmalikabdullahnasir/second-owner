@@ -155,14 +155,27 @@ export function carMaterials(plate = "SM 0417"): Record<string, THREE.Material> 
   ribs.colorSpace = THREE.NoColorSpace;
   ribs.wrapS = ribs.wrapT = THREE.RepeatWrapping;
   const lens = (color: number, opacity: number) => make({ color, roughness: 0.08, metalness: 0, transparent: true, opacity, envMapIntensity: 1.2, clearcoat: 1, clearcoatRoughness: 0.03 }, true);
+  // Pressed flutes in the lamp glass bend the light: upright bars, a few cross bars.
+  const fluted = (color: number, opacity: number, fine: number) => {
+    const m = lens(color, opacity);
+    m.onBeforeCompile = (shader) => {
+      shadeByVertex(shader);
+      shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vSpot;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvSpot = position;");
+      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vSpot;").replace("#include <normal_fragment_maps>", `float wave = cos( vSpot.x * ${fine.toFixed(1)} ), bars = step( 0.86, cos( vSpot.y * 210.0 ) );
+        normal = normalize( normal + ( viewMatrix * vec4( wave * 0.34, bars * 0.3, 0.0, 0.0 ) ).xyz );
+        diffuseColor.rgb *= 0.86 + 0.24 * wave; diffuseColor.a = min( 1.0, diffuseColor.a * ( 0.75 + 0.45 * abs( wave ) + 0.3 * bars ) );`);
+    };
+    m.customProgramCacheKey = () => "flutes" + fine;
+    return m;
+  };
   const glass = (opacity: number) => make({ color: 0x1b2422, roughness: 0.03, metalness: 0, transparent: true, opacity, side: THREE.FrontSide, depthWrite: false }, true);
   return {
     glass: glass(0.42),
     glassFront: glass(0.3),
-    lensClear: lens(0xdfe6e8, 0.34),
-    lensRed: lens(0x8c0b08, 0.9),
-    lensAmber: lens(0xc4570a, 0.88),
-    reflector: make({ color: 0xd8dadc, metalness: 1, roughness: 0.22 }),
+    lensClear: fluted(0xe8eef0, 0.26, 520),
+    lensRed: fluted(0x9a0c08, 0.9, 800),
+    lensAmber: fluted(0xd06410, 0.88, 800),
+    reflector: make({ color: 0xf2f4f6, metalness: 1, roughness: 0.16, envMapIntensity: 1.9 }),
     chrome: make({ color: 0xe4e6e8, metalness: 1, roughness: 0.07 }),
     mirror: make({ color: 0xdfe4e8, metalness: 1, roughness: 0.02 }),
     rim: make({ color: 0xb4b8bb, metalness: 0.9, roughness: 0.32 }),

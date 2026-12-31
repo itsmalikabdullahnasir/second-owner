@@ -13,7 +13,7 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 const source = await io.read(`art/out/${name}.glb`);
 const out = new Document(); out.createBuffer(); const scene = out.createScene("car");
 scene.setExtras(source.getRoot().listScenes()[0].getExtras());
-const isCar = name !== "wheels";
+const isCar = name !== "wheels" && name !== "kit";
 // error in metres per level, and materials that stay flat and simple
 const LEVELS = isCar ? [0.0009, 0.0045, 0.018] : [0.0005, 0.0025, 0.009];
 const FAR_SKIP = new Set(["gauges", "radio", "reflector", "carpet", "cloth", "trim", "liner"]);

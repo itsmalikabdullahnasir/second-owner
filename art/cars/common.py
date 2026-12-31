@@ -65,7 +65,8 @@ def doors(b, door, pane, handle, mirror_at, quarter=None, band=None, seal="rubbe
 
 def wings(b, outline, limit):
     for s in (1, -1):
-        w = b.take(both(side(outline, s, least=-0.4), limit), 0.0035)
+        cut = both(side(outline, s, least=-0.4), limit)
+        w = b.take(lambda v, n, cut=cut, s=s: np.maximum(cut(v, n), 0.1 - s * v[:, 1]), 0.0035)
         b.put("wingL" if s > 0 else "wingR", "paint", hem(w, depth=0.02))
 
 

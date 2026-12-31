@@ -21,5 +21,5 @@ for name in sys.argv[1:]:
         g.save(OUT / "wheels.glb")
     else:
         importlib.import_module(name).build(g)
-        g.save(OUT / f"{name}.glb", g.save_info)
+        g.save(OUT / f"{name}.glb", getattr(g, "save_info", None))
     print(name, g.count, "triangles", round(time.time() - t, 1), "s", [n["name"] for n in g.doc["nodes"]])

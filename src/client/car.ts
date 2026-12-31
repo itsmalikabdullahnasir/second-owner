@@ -21,12 +21,33 @@ export interface CarModel {
   materials: Record<string, THREE.Material>;
 }
 
+/** What can be seen of the parts that are fitted. */
+export interface Look {
+  rim: string;
+  rimColour?: string;
+  spoiler?: string;
+  seats?: string;
+  bonnet?: string;
+  bumpers?: string;
+  wheel?: string;
+  cage?: boolean;
+  pipe?: string;
+  lamps?: boolean;
+  engine?: string;
+  turbo?: boolean;
+  plate?: string;
+}
+
+interface Mounts { engine: number[]; spoiler: number[]; seats: number[][]; cage: number[]; exhaust: number[] }
 interface WheelPlan { front: number; rear: number; track: number; radius: number; rim: number; width: number }
 
 /** Puts a car together from its parts. Level 0 is for the garage and the player, higher ones for the distance. */
-export async function buildCar(body: string, coat: Coat, rim = "steel", level = 0): Promise<CarModel> {
-  const [file, wheelFile] = await Promise.all([loadModel(body), loadModel("wheels")]);
-  const materials = carMaterials();
+export async function buildCar(body: string, coat: Coat, fitted: Look | string = "steel", level = 0): Promise<CarModel> {
+  const look: Look = typeof fitted === "string" ? { rim: fitted } : fitted, rim = look.rim;
+  const extra = !!(look.engine || look.cage || look.lamps || look.pipe || look.spoiler || look.wheel === "sport" || look.seats === "bucket");
+  const [file, wheelFile, kit] = await Promise.all([loadModel(body), loadModel("wheels"), extra ? loadModel("kit") : null]);
+  const materials = carMaterials(look.plate);
+  if (look.rimColour) (materials.rim as THREE.MeshStandardMaterial).color.set(look.rimColour);
   const paint = carPaint(coat);
   materials.paint = paint;
   const root = new THREE.Group();
@@ -53,6 +74,40 @@ export async function buildCar(body: string, coat: Coat, rim = "steel", level = 
     holder.add(copy);
     parts.set(name, holder);
     root.add(holder);
+  }
+  const recolour = (name: string, from: string, to: THREE.Material) => parts.get(name)?.traverse((o) => { if (o instanceof THREE.Mesh && o.material === materials[from]) o.material = to; });
+  if (look.seats === "leather") recolour("seats", "cloth", materials.leather);
+  if (look.bonnet) recolour("bonnet", "paint", materials.blackTrim);
+  if (look.bumpers) for (const n of ["bumperF", "bumperR"]) { recolour(n, "plastic", paint); recolour(n, "chrome", paint); }
+  if (look.wheel === "wood") recolour("steering", "dash", materials.wood);
+  if (kit) {
+    const mount = file.userData.mounts as Mounts;
+    const bolt = (piece: string, as: string, [x, y, z]: number[], scale: [number, number, number] = [1, 1, 1], turn = 0) => {
+      const node = kit.children.find((c) => c.name.replace("#", "") === `${piece}${level}`);
+      if (!node) return null;
+      const holder = parts.get(as) ?? new THREE.Group();
+      const copy = new THREE.Group();
+      copy.add(dress(node));
+      copy.position.set(y, z, x);
+      copy.scale.set(...scale);
+      copy.rotation.y = turn;
+      holder.name = as;
+      holder.add(copy);
+      parts.set(as, holder);
+      root.add(holder);
+      return copy;
+    };
+    if (look.engine) {
+      const across = body === "minnow" && look.engine === "four";
+      bolt(`engine-${look.engine}`, "engine", mount.engine, [1, 1, 1], across ? Math.PI / 2 : 0);
+      if (look.turbo) bolt("turbo", "engine", [mount.engine[0] + (across ? 0.22 : 0.05), across ? -0.1 : 0.30, mount.engine[2] + 0.2]);
+    }
+    if (look.spoiler) { const [x, y, z, w] = mount.spoiler; bolt(`spoiler-${look.spoiler}`, "spoiler", [x, y, z], [w, 1, 1]); }
+    if (look.pipe) bolt(`pipe-${look.pipe}`, "exhaust", mount.exhaust);
+    if (look.cage) { const [x, h, top, low] = mount.cage; bolt("cage", "cage", [x, 0, low], [h / 0.5, (top - low) / 0.97, 0.8]); }
+    if (look.lamps) { const b = parts.get("bumperF")!, box = new THREE.Box3().setFromObject(b); bolt("lamps-rally", "bumperF", [box.max.z - 0.10, 0, box.max.y + 0.03]); }
+    if (look.wheel === "sport") { const s = parts.get("steering")!, at = new THREE.Box3().setFromObject(s).getCenter(new THREE.Vector3()); s.children[0].visible = false; bolt("wheel-sport", "steering", [at.z, at.x, at.y]); }
+    if (look.seats === "bucket") { const s = parts.get("seats")!; s.children[0].visible = false; for (const p of mount.seats) bolt("seat-bucket", "seats", [p[0], p[1], p[2] + 0.01]); }
   }
   const plan = file.userData.wheels as WheelPlan;
   const wheels: THREE.Group[] = [];

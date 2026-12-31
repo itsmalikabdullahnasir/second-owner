@@ -10,11 +10,12 @@ const quality = { ...QUALITY[get("q", "high") as Level] }, stage = new Stage(doc
 const hall = await Hall.load(quality);
 let car: Awaited<ReturnType<typeof buildCar>>, was = "";
 const load = async () => {
-  const key = ["car", "colour", "finish", "rim"].map((k) => get(k, "")).join();
+  const key = ["car", "colour", "finish", "rim", "engine", "spoiler", "seats", "cage", "wheel", "pipe", "lamps", "turbo", "off"].map((k) => get(k, "")).join();
   if (key === was) return;
   was = key;
   if (car) hall.scene.remove(car.root);
-  car = await buildCar(get("car", "minnow"), { colour: get("colour", "#a3271f"), finish: get("finish", "gloss") as never }, get("rim", "steel"), num("level", 0));
+  car = await buildCar(get("car", "minnow"), { colour: get("colour", "#a3271f"), finish: get("finish", "gloss") as never }, { rim: get("rim", "steel"), engine: get("engine", "") || undefined, turbo: get("turbo", "") === "1", spoiler: get("spoiler", "") || undefined, seats: get("seats", "") || undefined, cage: get("cage", "") === "1", wheel: get("wheel", "") || undefined, pipe: get("pipe", "") || undefined, lamps: get("lamps", "") === "1" }, num("level", 0));
+  for (const n of get("off", "").split(",")) car.parts.get(n)?.removeFromParent();
   hall.scene.add(car.root);
 };
 await load();
