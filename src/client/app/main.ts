@@ -1,0 +1,231 @@
+import "../ui/style.css";
+import * as THREE from "three";
+import { Pace, QUALITY, Stage, type Level } from "../stage.ts";
+import { sound } from "../audio/sound.ts";
+import { Garage } from "../garage/garage.ts";
+import { ignite, Work } from "../garage/work.ts";
+import { BAYS } from "../garage/hall.ts";
+import { Store, type Settings } from "./store.ts";
+import { carBook, dayOf, shopSheet } from "../ui/book.ts";
+import { auctionSheet, jobSheet, peopleSheet, raceSheet, uncleSheet } from "../ui/trade.ts";
+import { settingsSheet } from "../ui/settings.ts";
+import { $, closeAll, h, note, padMenus, pounds, sheetOpen, stamp } from "../ui/dom.ts";
+import { icon } from "../ui/icons.ts";
+import { ceiling, COST, has, HIDEOUTS, nextStep, STEP_NAMES, STEPS, todo, type News, type Step } from "../../shared/game/career.ts";
+import { blockers, nameOf, runs, type Coat } from "../../shared/game/cars.ts";
+import { eventOf, weatherAt } from "../../shared/game/events.ts";
+import { TALKS, type Rival } from "../../shared/game/story.ts";
+import { part } from "../../shared/parts.ts";
+import { setCoat } from "../paint.ts";
+import { drawDecals } from "../garage/skin.ts";
+import type { Trip } from "./road.ts";
+
+const store = new Store(), ui = $("#ui"), bar = $("#bar"), what = $("#what");
+const load = (v: number, text: string) => { bar.style.width = `${v * 100}%`; what.textContent = text; };
+document.documentElement.dataset.calm = store.settings.calm ? "1" : "0";
+
+/** Without a wish from the player the machine decides: a phone starts low, a weak graphics chip in the middle. */
+function guess(): Level {
+  const s = store.settings.quality; if (s !== "auto") return s;
+  const kept = localStorage.getItem("second-owner/pace") as Level | null; if (kept) return kept;
+  if (matchMedia("(pointer: coarse)").matches || innerWidth < 700) return "low";
+  const c = document.createElement("canvas").getContext("webgl2"), e = c?.getExtension("WEBGL_debug_renderer_info"), n = String(e ? c!.getParameter(e.UNMASKED_RENDERER_WEBGL) : "");
+  return /RTX|Radeon RX|GTX 1[06]|Apple M/i.test(n) ? "high" : "medium";
+}
+let stage: Stage, garage: Garage, pace: Pace, trip: Trip | null = null, where: "title" | "garage" | "work" | "road" = "title", work: Work | null = null;
+
+for (const g of ["all", "engine", "world", "tools", "music", "ui"] as const) sound.volume(g, store.settings[g]);
+sound.listen();
+
+async function begin() {
+  load(0.1, "Looking for the key");
+  try { stage = new Stage($<HTMLCanvasElement>("canvas#view") as unknown as HTMLCanvasElement, { ...QUALITY[guess()] }); }
+  catch { what.textContent = "This browser can not show 3D pictures (WebGL2). Try a newer browser, or switch on graphics acceleration in its settings."; return; }
+  pace = new Pace(stage, () => store.settings.quality === "auto");
+  garage = new Garage(stage);
+  load(0.3, "Sweeping the floor");
+  await garage.load(store.state);
+  load(1, "There it is");
+  garage.onTap = tap; pins(); addEventListener("resize", () => { stage.resize(); });
+  let last = performance.now(), frames = 0;
+  const loop = (now: number) => {
+    requestAnimationFrame(loop);
+    const ms = Math.max(0, now - last); last = now;
+    if (where === "road" && trip) { pace.tick(ms); trip.frame(ms / 1000); if (sheetOpen()) padMenus(); return; }
+    if (document.hidden) return;
+    pace.tick(ms); garage.live = !sheetOpen(); work?.frame(Math.min(0.05, ms / 1000)); garage.frame(ms / 1000); padMenus();
+    if (++frames === 3) { $("#view").classList.add("on"); $("#load").remove(); document.title = "Second Owner"; Object.assign(window, { ready: performance.now() }); }
+  };
+  requestAnimationFrame(loop);
+  Object.assign(window, { game: { store, garage, stage, sound, pace, get trip() { return trip; }, get work() { return work; }, get where() { return where; } } });
+  title();
+}
+
+// ---- first page ----
+function title() {
+  where = "title"; garage.tagsOn = false; garage.around(4.6, 0.7, 1.05);
+  const known = !store.fresh || store.n > 0;
+  const go = () => { t.remove(); sound.play("door"); enter(); if (!known) garage.walkTo([4.6, 1.68, 5.0], [1.2, 0.8, -0.6], 1.6); };
+  const t = h("div", { class: "title" }, h("h1", null, "Second", h("br"), "Owner"), h("p", null, known ? `${dayOf(store.state.day)}. The kettle is still warm.` : "Your uncle left you a garage, a wreck, and a log book with five pages missing."), h("div", { class: "row" }, h("button", { class: "enamel", style: "font-size:32px;padding:16px 28px 14px", onclick: go }, known ? "Open the garage" : "Take the key"), h("button", { class: "tape", onclick: () => settings() }, "Settings")));
+  ui.append(t); t.querySelector("button")!.focus({ preventScroll: true });
+}
+
+// ---- the garage ----
+let top: HTMLElement | null = null, drawer: HTMLElement | null = null, goal: HTMLElement | null = null;
+function enter() {
+  where = "garage"; garage.tagsOn = true; garage.home(); frameUi(); sound.inside(0.22); talks(); void online?.();
+}
+let online: (() => void) | null = null;
+/** Other parts of the game put their pages in here. */
+export const hooks = { letters: null as null | (() => void) };
+
+function frameUi() {
+  top?.remove(); drawer?.remove(); goal?.remove(); top = drawer = goal = null;
+  if (where !== "garage") return;
+  const s = store.state, w = weatherAt(s.day, s.hour), car = store.car(garage.active);
+  top = h("div", { class: "top" }, h("div", { class: "docket" }, dayOf(s.day), h("br"), `${String(s.hour).padStart(2, "0")}:00 · ${w.words}`), h("div", { class: "docket", id: "purse" }, "Purse", h("b", null, pounds(s.money))), h("span", { class: "grow" }), h("button", { class: "icon", "aria-label": "Radio", title: "Radio", onclick: () => { store.keep({ radio: !store.settings.radio }); set("radio"); note(store.settings.radio ? "Radio on." : "Radio off."); } }, icon("radio")), h("button", { class: "icon", "aria-label": "Settings", title: "Settings", onclick: () => settings() }, icon("gear")));
+  const b = (id: string, name: string, go: () => void, o: { on?: boolean; done?: boolean; n?: number; off?: boolean } = {}) => h("button", { class: `tool ${o.on ? "now" : ""} ${o.done ? "done" : ""}`, onclick: go, disabled: o.off }, icon(id), name, o.n ? h("span", { class: "new" }, String(o.n)) : null);
+  if (near && car) {
+    const nx = nextStep(car);
+    drawer = h("nav", { class: "drawer", "aria-label": "Tools" }, b("back", "Step back", () => stepBack()), STEPS.map((x) => { const left = todo(car, x), off = left < 3 || (["sand", "weld", "fill", "prime", "paint"].includes(x) && !car.apart && x !== nx); return b(x, STEP_NAMES[x], () => startWork(x), { on: x === nx, off: off && x !== nx && !(x === "paint" && car.apart) }); }), b("key", car.alive ? "Start it" : "The key", () => void turnKey(), { on: !nx && !car.alive, off: car.apart }), b("book", "Log book", () => book("work")));
+  } else {
+    const busy = s.people.length;
+    drawer = h("nav", { class: "drawer", "aria-label": "Garage" }, b("hammer", "Work", () => { if (car) approach(); else note("No car. The auction house and the yard have some."); }, { on: !!car && !!nextStep(car) }), b("book", "Log book", () => book("work"), { off: !car }), b("phone", "Customers", () => people(), { n: busy }), b("flag", "Races", () => races()), b("road", "Drive out", () => freeDrive()), b("truck", "Jobs", () => jobs()), b("shop", "Auction", () => auctions()), b("gear", "Business", () => shopSheet(store)), b("friends", "Letters", () => (hooks.letters ? hooks.letters() : note("The post has not come yet."))), b("bed", "Sleep", () => sleep()));
+  }
+  const g = aim();
+  if (g) { goal = h("div", { class: "goal" }, h("p", null, g[0]), h("small", null, g[1])); ui.append(goal); }
+  ui.append(top, drawer);
+}
+
+/** One line that says what makes sense now. Nobody has to read a manual. */
+function aim(): [string, string] | null {
+  const s = store.state, c = store.car(garage.active);
+  if (!c) return s.money < 200 ? ["Take the wreck from the yard.", "Under Auction. If you have nothing, it is free."] : ["You need a car. Any car.", "Look under Auction."];
+  const nx = nextStep(c), why = blockers(c).filter((x) => !x.startsWith("Its parts"));
+  if (nx && c.apart === false && nx !== "wash" && nx !== "strip" && nx !== "polish") return [`Next: ${STEP_NAMES[nx].toLowerCase()}.`, "Open the work drawer."];
+  if (nx) return [{ wash: "Wash it first. Then you can see what you have.", strip: "Take it apart, so you can reach the bad places.", sand: "Sand the rust away.", weld: "There are holes. Weld them.", fill: "Knock the dents out.", prime: "Prime the bare metal.", paint: "Now paint. Any colour you like.", polish: "Polish it until it shines.", refit: "Put it back together." }[nx], near ? "It is the bright tool in the drawer." : "Choose Work below, or touch the car."];
+  if (why.length) { const b = c.parts.battery.c < 15 && s.shelf.some((x) => x.id.startsWith("battery") && x.c > 40); return [`${why[0]}.`, b ? "Your uncle left a good battery on the shelf. Log book, Parts, Cabin." : "Log book, then Parts."]; }
+  if (!c.alive) return ["Everything is in place. Turn the key.", "The moment you worked for."];
+  if (s.count.km < 1) return ["Drive it. You have earned it.", "Choose Drive out."];
+  if (s.count.sold === 0 && s.people.length) return ["Somebody is asking for a car.", "Sell this one, or keep it and race it."];
+  return null;
+}
+
+let near = false;
+function approach() { near = true; garage.around(4.0, 0.85, 1.4); garage.tagsOn = false; frameUi(); }
+function stepBack() { near = false; garage.tagsOn = true; garage.home(); frameUi(); }
+function tap(x: number, y: number) {
+  if (where !== "garage") return;
+  for (const s of garage.cars.values()) if (garage.hit(x, y, [s.model.root])) { if (s.id !== garage.active) { void garage.choose(s.id).then(frameUi); return; } if (!near) approach(); return; }
+  if (near) return;
+  // A step across the floor.
+  const c = garage.camera, r = new THREE.Raycaster(), box = stage.renderer.domElement; r.setFromCamera(new THREE.Vector2((x / box.clientWidth) * 2 - 1, 1 - (y / box.clientHeight) * 2), c);
+  const p = r.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+  if (p && p.x > -11.2 && p.x < 11.2 && p.z > -4.8 && p.z < 5.4 && p.distanceTo(garage.eye) < 9) { const d = p.clone().sub(garage.eye).setY(0).normalize(); for (const s of garage.cars.values()) { const q = s.model.root.position; if (Math.abs(p.x - q.x) < 1.3 && Math.abs(p.z - q.z) < 2.4) return; } garage.walkTo([p.x, 1.65, p.z], [p.x + d.x * 4, 1.05, p.z + d.z * 4]); }
+}
+
+function pins() {
+  const at = (x: number, y: number, z: number) => { const v = new THREE.Vector3(x, y, z); return () => v; }, s = () => store.state;
+  garage.pins = [
+    { id: "car", at: () => (garage.main ? CAR.set(BAYS[0].x, 1.62, BAYS[0].z) : null), label: () => { const c = store.car(garage.active); return c ? nameOf(c) : ""; }, small: () => { const c = store.car(garage.active); if (!c) return ""; const n = nextStep(c); return n ? `next: ${STEP_NAMES[n].toLowerCase()}` : c.alive ? "ready to go" : "ready to start"; }, go: () => approach() },
+    { id: "other", at: () => { const o = [...garage.cars.values()].find((x) => x.id !== garage.active); return o ? OTHER.copy(o.model.root.position).setY(1.6) : null; }, label: () => { const o = [...garage.cars.values()].find((x) => x.id !== garage.active), c = o && store.car(o.id); return c ? nameOf(c) : ""; }, small: () => "bring to the lift", go: () => { const o = [...garage.cars.values()].find((x) => x.id !== garage.active); if (o) { sound.play("door"); void garage.choose(o.id).then(frameUi); } } },
+    { id: "phone", at: at(5.4, 1.75, -4.6), label: () => "Telephone", small: () => `${s().people.length} waiting`, isNew: () => s().people.length > 0 && s().count.restored > 0, go: () => people() },
+    { id: "chest", at: at(1.45, 1.3, -5.3), label: () => "Parts", small: () => `${s().shelf.length} on the shelf`, go: () => book("parts") },
+    { id: "auction", at: at(4.4, 2.3, -5.9), label: () => "Auction today", go: () => auctions() },
+    { id: "board", at: at(7.6, 2.3, -5.9), label: () => "Races", go: () => races() },
+    { id: "desk", at: at(8.5, 1.1, -4.8), label: () => "The books", go: () => shopSheet(store) },
+    { id: "uncle", at: at(-4.35, 1.35, -5.6), label: () => "Uncle's log book", small: () => `${s().pages.length} of 5 pages`, isNew: () => !!s().cars.find((c) => c.special && c.alive) && !s().ending, go: () => uncle() },
+    { id: "sofa", at: at(11.1, 1.0, -1.8), label: () => "Sleep", go: () => sleep() },
+    { id: "gate", at: at(3.7, 1.9, 5.7), label: () => "Drive out", go: () => freeDrive() },
+    { id: "back", at: at(3.37, 1.5, -5.9), label: () => (s().heard.includes("door") ? "The back room" : "Locked"), go: () => note(s().heard.includes("door") ? "Empty now. It smells of him." : "The door does not move. There is light under it when the sun is low.", "hand") },
+    { id: "pot", at: at(-9.6, 1.6, 0.4), label: () => "Paint room", small: () => (has(s(), "room") ? "" : "full of old boxes"), when: () => !garage.painting, go: () => (has(s(), "room") ? note("Prime and paint happen here now.") : shopSheet(store)) },
+  ];
+}
+const CAR = new THREE.Vector3(), OTHER = new THREE.Vector3();
+
+// ---- doing things ----
+const tell = (news: News[]) => { for (const n of news) { if (n.kind === "stamp") { sound.play("stamp"); stamp(n.text, n.amount ? pounds(n.amount) : ""); } else if (n.kind === "money") { sound.play("coin"); note(`${n.text}: ${(n.amount ?? 0) >= 0 ? "+" : "−"}${pounds(Math.abs(n.amount ?? 0))}`); } else if (n.kind === "find") { sound.play("bell"); note(n.text, "hand", 9000); } else note(n.text, "hand", 7000); } };
+const act = (a: Parameters<Store["do"]>[0]) => { const r = store.do(a); if (r.ok) tell(r.news); else { sound.play("bad"); note(r.why, "bad"); } return r.ok; };
+const doings = { store, work: (x: Step, coat?: { colour: string; finish: Coat["finish"] }) => void startWork(x, coat), start: () => void turnKey(), test: () => void out({ kind: "test", car: garage.active }), preview: (coat: Coat | null) => { const c = store.car(garage.active), m = garage.main; if (!c || !m) return; if (coat && !near) approach(); drawDecals(m.model, coat ?? c.coat); setCoat(m.model.paint, coat ?? c.coat); (m.model.materials.rim as THREE.MeshStandardMaterial).color.set((coat ?? c.coat).rim); } };
+const book = (tab: "work" | "parts") => { const c = store.car(garage.active); if (!c) { note("There is no car to write about."); return; } sound.play("paper"); carBook(doings, c.id, tab); };
+const people = () => { sound.play("bell"); garage.walkTo([6.9, 1.65, -3.2], [5.3, 1.4, -4.8]); peopleSheet(store); };
+const races = () => { sound.play("paper"); garage.walkTo([7.6, 1.65, -3.4], [7.6, 1.75, -6]); raceSheet(store, (e, car) => void out({ kind: "race", event: e, car }), (r, car, stake) => void out({ kind: "duel", rival: r, car, stake })); };
+const auctions = () => { sound.play("paper"); garage.walkTo([4.2, 1.65, -3.4], [4.4, 1.7, -6]); auctionSheet(store); };
+const jobs = () => { sound.play("paper"); jobSheet(store, (id) => void out({ kind: "job", id })); };
+const uncle = () => { sound.play("paper"); uncleSheet(store, (e) => { if (e === "finish") void out({ kind: "finale" }); else if (act({ t: "choose", end: e })) { frameUi(); talks(); } }); };
+const settings = () => { settingsSheet(store, set); };
+const freeDrive = () => { const c = store.car(garage.active); if (!c || !runs(c) || c.apart) { note(c ? "This car does not drive yet." : "You have no car.", "bad"); return; } void out({ kind: "free", car: c.id }); };
+const sleep = () => { garage.walkTo([9.4, 1.6, -1.6], [11.3, 0.7, -1.9]); stage.grade.uniforms.fade.value = 0.02; if (act({ t: "sleep" })) { near = false; garage.tagsOn = true; setTimeout(() => { garage.home(); note(`${dayOf(store.state.day)}. ${weatherAt(store.state.day, 8).words}.`); frameUi(); talks(); }, 700); } };
+
+async function startWork(x: Step, paint?: { colour: string; finish: Coat["finish"] }) {
+  const c = store.car(garage.active); if (!c || where !== "garage") return;
+  const cost = COST[x] + (x === "paint" && (paint?.finish ?? c.coat.finish) === "metallic" ? 45 : 0);
+  if (store.state.money < cost) { note(`The material costs ${cost}. Drive a job for somebody, that always pays.`, "bad"); return; }
+  if (x === "paint" && !paint) { carBook(doings, c.id, "paint"); return; }
+  if (x === "strip" && c.apart) return; if (x === "refit" && !c.apart) return;
+  if (["sand", "weld", "fill", "prime", "paint"].includes(x) && !c.apart) { note("Take it apart first.", "bad"); return; }
+  closeAll(); where = "work"; frameUi(); near = true; garage.tagsOn = false;
+  if ((x === "paint" || x === "prime") && has(store.state, "room")) { stage.grade.uniforms.fade.value = 0.02; await garage.toPaintRoom(true); }
+  work = new Work(garage, store, x, paint);
+  const o = await work.finished(); work = null; where = "garage";
+  if (o) {
+    const q = o.q * ceiling(store.state, x);
+    if (act({ t: "work", car: c.id, step: x, q: o.q, coat: x === "paint" ? paint : undefined })) { sound.play("stamp"); stamp(q > 0.93 ? "Perfect" : q > 0.8 ? "Good work" : q > 0.6 ? "It will do" : "In a hurry", x === "refit" ? "In one piece again" : STEP_NAMES[x], 1100); }
+  }
+  if (garage.painting) { await garage.toPaintRoom(false); }
+  garage.around(4.0, 0.85, 1.4); frameUi();
+}
+
+async function turnKey() {
+  const c = store.car(garage.active); if (!c || where !== "garage") return;
+  const why = blockers(c); if (why.length) { sound.play("bad"); note(`${why[0]}.`, "bad"); return; }
+  closeAll(); where = "work"; frameUi(); near = true; await ignite(garage, store, !c.alive); where = "garage"; garage.around(4.0, 0.85, 1.4); frameUi(); talks();
+}
+
+/** Out through the gate, and back again with whatever happened. */
+async function out(plan: import("./road.ts").Plan) {
+  closeAll(); where = "work"; frameUi(); garage.hideTags(); stage.grade.uniforms.fade.value = 0.3;
+  const wait = h("div", { class: "call", style: "top:44%" }, "Opening the gate"); ui.append(wait);
+  try {
+    const { Trip } = await import("./road.ts");
+    trip = await Trip.start(plan, { stage, store, say: (t: string) => { wait.textContent = t; } });
+    wait.remove(); where = "road"; near = false; garage.tagsOn = false;
+    const done = await trip.finished();
+    where = "work"; trip.dispose(); trip = null; stage.grade.uniforms.speed.value = 0;
+    await garage.sync(store.state); where = "garage"; garage.tagsOn = true; garage.home(); frameUi(); sound.inside(0.22); tell(done.news); talks();
+  } catch (e) {
+    console.error(e); wait.remove(); trip?.dispose(); trip = null; where = "garage"; garage.tagsOn = true; garage.home(); frameUi();
+    note("The road did not load. Check the connection and try again.", "bad");
+  }
+}
+
+// ---- short talks ----
+let talking = false;
+function talks() {
+  if (talking || where !== "garage") return;
+  const id = store.state.waiting[0]; if (!id) return;
+  const t = TALKS[id]; if (!t) { store.do({ t: "heard", id }); return; }
+  talking = true; let k = 0; const p = h("p", null, t.text[0]), next = () => { sound.play("paper"); if (++k < t.text.length) { p.textContent = t.text[k]; if (k === t.text.length - 1) b.textContent = "All right"; } else end(); };
+  const end = () => { box.remove(); talking = false; store.do({ t: "heard", id }); if (id === "door") act({ t: "sleep" }); frameUi(); setTimeout(talks, 500); };
+  const b = h("button", { class: "enamel small", onclick: next }, t.text.length > 1 ? "Go on" : "All right"), box = h("section", { class: "talk", role: "dialog", "aria-label": t.by }, h("b", null, t.by), p, h("div", { class: "row" }, h("button", { class: "tape", onclick: end }, "Skip"), h("span", { class: "grow" }), b));
+  ui.append(box); b.focus({ preventScroll: true });
+}
+
+function set(k: keyof Settings) {
+  const s = store.settings;
+  if (k === "all" || k === "engine" || k === "world" || k === "tools" || k === "music" || k === "ui") sound.volume(k, s[k]);
+  if (k === "calm") document.documentElement.dataset.calm = s.calm ? "1" : "0";
+  if (k === "quality") { localStorage.removeItem("second-owner/pace"); note("The new picture quality is used after you load the page again."); }
+  trip?.settings(k);
+}
+
+store.on((s, a) => {
+  if (where === "garage" || where === "work") { void garage.sync(s); }
+  const purse = $("#purse b"); if (purse && purse.textContent !== pounds(s.money)) { frameUi(); $("#purse")?.classList.add("live"); } else if (a && where === "garage") frameUi();
+  if (store.broken) note("This browser does not let the game save. Your progress ends with this page.", "bad", 9000);
+});
+document.addEventListener("sheets", () => { if (!sheetOpen() && where === "garage" && garage) { if (!near) garage.home(); frameUi(); talks(); } });
+addEventListener("error", (e) => { if (/WebGL|context/i.test(e.message)) note("The picture had to restart. Load the page again if it stays dark.", "bad"); });
+void HIDEOUTS; void part; void eventOf; void (null as Rival | null); void runs;
+begin().catch((e) => { console.error(e); what.textContent = "Something did not load. Check the connection and load the page again."; });
+export { act, tell, store };
