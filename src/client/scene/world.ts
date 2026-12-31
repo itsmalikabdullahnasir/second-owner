@@ -33,7 +33,7 @@ export const loadSky = (name: string) => {
 
 /** The visible sky: a sharp ordinary picture, stored as the square root of light / 4. */
 const domes = new Map<string, Promise<THREE.Texture>>();
-const loadDome = (name: string) => {
+export const loadDome = (name: string) => {
   if (!domes.has(name)) domes.set(name, new THREE.TextureLoader().loadAsync(`/env/${name}-sky.webp`).then((t) => { t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t; }));
   return domes.get(name)!;
 };

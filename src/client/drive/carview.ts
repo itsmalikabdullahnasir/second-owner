@@ -5,7 +5,7 @@ import type { CarModel } from "../car.ts";
 
 let shade: THREE.Texture | null = null;
 /** Soft shadow of a car seen from above: dark under the floor, darker at the tyres. */
-function contactPicture(): THREE.Texture {
+export function contactPicture(): THREE.Texture {
   if (shade) return shade;
   const c = document.createElement("canvas");
   c.width = 128; c.height = 256;
