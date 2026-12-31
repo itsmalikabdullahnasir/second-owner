@@ -193,7 +193,9 @@ export function buildLand(): Land {
     });
     for (const [at, [d, y]] of own) {
       const e = d - r.plan.half;
-      if (e < edge[at] || e < 0) { edge[at] = e; kind[at] = SURFACE_LIST.indexOf(r.plan.surface); }
+      // The more important road keeps its surface where two cross.
+      if (e < edge[at] ? edge[at] >= 0 || owner[at] === 255 : e < 0 && owner[at] === 255) kind[at] = SURFACE_LIST.indexOf(r.plan.surface);
+      edge[at] = Math.min(edge[at], e);
       if (e < 0 && owner[at] === 255) owner[at] = index;
       const w = e < 1.5 ? 6 : Math.max(0, 1 - (e - 1.5) / 24) ** 3;
       if (w > 0) { flat[at] += y * w; weight[at] += w; }

@@ -55,7 +55,10 @@ export function buildTown(land: Land): Town {
     }
     return true;
   };
-  const add = (h: Omit<House, "y" | "seed">) => {
+  const add = (plan: Omit<House, "y" | "seed">) => {
+    const h = { ...plan };
+    // Never on a road: step aside in growing circles until there is room.
+    if (h.kind !== "container" && h.kind !== "garage") for (let k = 0; k < 160 && !free(h, 1.5); k++) { const a = k * 2.4, d = 1 + k * 0.35; h.x = plan.x + Math.cos(a) * d; h.z = plan.z + Math.sin(a) * d; }
     const ys = [...corners(h), [h.x, h.z] as P].map(([x, z]) => heightAt(land, x, z));
     const y = Math.max(...ys), low = Math.min(...ys);
     const house = { ...h, y, seed: Math.floor(r() * 1e6) };

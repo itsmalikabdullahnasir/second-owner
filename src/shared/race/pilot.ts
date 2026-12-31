@@ -36,7 +36,16 @@ export class Pilot {
   hold = false;
   done = false;
 
-  constructor(public me: SimCar, public track: Track, public nature: Nature, private random: () => number, wet = 0) {
+  me: SimCar;
+  track: Track;
+  nature: Nature;
+  private random: () => number;
+
+  constructor(me: SimCar, track: Track, nature: Nature, random: () => number, wet = 0) {
+    this.me = me;
+    this.track = track;
+    this.nature = nature;
+    this.random = random;
     this.profile = speeds(track, me.car.spec, wet);
   }
 
@@ -107,6 +116,9 @@ export class Pilot {
       const shift = 1 - Math.min(0.25, Math.abs(here.off - 0) * Math.abs(t.bend[k]) * 1.2);
       target = Math.min(target, this.profile[k] * corner * shift);
     }
+    // Wide of the line: lift until the car is back.
+    const wide = Math.abs(here.off - this.offset);
+    if (wide > 1.6) target *= Math.max(0.55, 1 - (wide - 1.6) * 0.09);
     target = Math.min(target, slowTo);
     const diff = target - speed;
     const sliding = Math.max(me.car.wheels[2].slide, me.car.wheels[3].slide) > s.peak[1] * 1.6;
@@ -127,7 +139,7 @@ export class Pilot {
     let steer = Math.atan((2 * wheelbase * Math.sin(alpha)) / Math.max(3, reach));
     // Correct slides: turn into them.
     const vx = b.velocity[0] * fz - b.velocity[2] * fx;
-    if (speed > 5) { const beta = Math.atan2(vx, speed); steer += beta * 0.75; steer -= (b.spin[1] - speed * ((2 * Math.sin(alpha)) / Math.max(3, reach))) * 0.07; }
+    if (speed > 5) { const beta = Math.atan2(vx, speed), calm = 0.05 + 0.15 * (1 - t.grip[this.k]); steer += Math.sign(beta) * Math.max(0, Math.abs(beta) - calm) * 0.8; steer -= (b.spin[1] - speed * ((2 * Math.sin(alpha)) / Math.max(3, reach))) * 0.07; }
     // Front tyres that slip more than their best angle only push wide.
     const slipNow = speed > 4 ? Math.atan2(vx + b.spin[1] * s.a, speed) : 0, most = s.peak[1] * 1.15;
     if (speed > 6) steer = Math.max(slipNow - most, Math.min(slipNow + most, steer));

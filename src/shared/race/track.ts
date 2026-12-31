@@ -147,7 +147,16 @@ export function speeds(t: Track, s: Spec, wet = 0): Float32Array {
     return tyre * t.grip[k] * loose * (1 - wet * (0.32 - 0.14 * s.tread)) * 0.97;
   };
   const top = topSpeed(s);
-  for (let k = 0; k < n; k++) v[k] = Math.min(top, Math.sqrt((mu(k) * g) / Math.max(1e-4, Math.abs(t.bend[k]))));
+  // Over a crest the car gets light, and lifting bodywork does the same.
+  const crest = (i: number) => {
+    const k = t.closed ? (i + n) % n : Math.max(0, Math.min(n - 1, i));
+    const w = 2, a = t.closed ? (k - w + n) % n : Math.max(0, k - w), b = t.closed ? (k + w) % n : Math.min(n - 1, k + w);
+    return -(t.y[a] - 2 * t.y[k] + t.y[b]) / (w * GAP) ** 2;
+  };
+  for (let k = 0; k < n; k++) {
+    const light = 1.25 * Math.max(0, crest(k - 1), crest(k), crest(k + 1)) + (s.lift[0] + s.lift[1]) / s.mass;
+    v[k] = Math.min(top, Math.sqrt((mu(k) * g) / Math.max(1e-4, Math.abs(t.bend[k]) * 1.04 + mu(k) * light)));
+  }
   const laps = t.closed ? 2 : 1;
   for (let r = 0; r < laps * n; r++) {
     const k = n - 1 - (r % n), b = t.closed ? (k + 1) % n : Math.min(n - 1, k + 1);
