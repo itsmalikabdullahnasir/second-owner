@@ -92,20 +92,31 @@ export interface PaintUniforms {
   flakes: { value: number };
   rain: { value: number };
   under: { value: THREE.Color };
+  /** While a car is being painted: the colour that is still on the rest of it. finish.a says where the new coat is. */
+  before: { value: THREE.Color };
+  fresh: { value: number };
+  /** Stripes and stickers, drawn on the body from the side and from above. */
+  decals: { value: THREE.Texture | null };
+  decalOn: { value: number };
 }
 
-export function carPaint(coat: Coat): THREE.MeshPhysicalMaterial & { paint: PaintUniforms } {
+export type CarPaint = THREE.MeshPhysicalMaterial & { paint: PaintUniforms };
+
+export function carPaint(coat: Coat): CarPaint {
   const m = new THREE.MeshPhysicalMaterial({ color: coat.colour, vertexColors: true, clearcoat: 1, clearcoatRoughness: 0.03, roughness: 0.42, metalness: 0 });
-  const paint: PaintUniforms = { layers: { value: plain(0, 0, 255, 0) }, finish: { value: plain(0, 255, 0, 0) }, detail: { value: detailNoise() }, flakes: { value: 0 }, rain: { value: 0 }, under: { value: new THREE.Color(0xb9b7b0) } };
+  const paint: PaintUniforms = { layers: { value: plain(0, 0, 255, 0) }, finish: { value: plain(0, 255, 0, 0) }, detail: { value: detailNoise() }, flakes: { value: 0 }, rain: { value: 0 }, under: { value: new THREE.Color(0xb9b7b0) }, before: { value: new THREE.Color() }, fresh: { value: 0 }, decals: { value: null }, decalOn: { value: 0 } };
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, paint);
-    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vBody;").replace("#include <uv_vertex>", "#include <uv_vertex>\nvBody = uv;");
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vBody; varying vec3 vCar; varying vec3 vCarN; attribute vec3 rest;").replace("#include <uv_vertex>", "#include <uv_vertex>\nvBody = uv; vCar = rest; vCarN = normal;");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
         varying vec2 vBody;
         uniform sampler2D layers, finish, detail;
         uniform float flakes, rain;
-        uniform vec3 under;
+        uniform vec3 under, before;
+        uniform float fresh, decalOn;
+        uniform sampler2D decals;
+        varying vec3 vCar, vCarN;
         vec3 lean( float h, vec3 n ) {
           vec3 dx = dFdx( vViewPosition ), dy = dFdy( vViewPosition );
           vec3 a = cross( dy, n ), b = cross( n, dx );
@@ -135,7 +146,16 @@ export function carPaint(coat: Coat): THREE.MeshPhysicalMaterial & { paint: Pain
         vec3 fillerTone = vec3( 0.52, 0.42, 0.33 );
         vec3 base = mix( steelTone, fillerTone, filler );
         base = mix( base, primerTone, primed );
-        vec3 colour = mix( diffuseColor.rgb, diffuseColor.rgb * 0.82 + 0.06, dull * 0.75 );
+        vec3 coatColour = mix( diffuseColor.rgb, before, fresh * ( 1.0 - F.a ) );
+        if ( decalOn > 0.5 ) {
+          // One picture holds three views: left side, right side, from above. Each 2.6 by 1 units of car length.
+          float top = smoothstep( 0.72, 0.82, abs( normalize( vCarN ).y ) );
+          vec2 sideAt = vec2( ( vCar.x > 0.0 ? - vCar.z : vCar.z ) / 5.2 + 0.5, ( vCar.x > 0.0 ? 2.0 : 1.0 ) / 3.0 + clamp( vCar.y / 1.8, 0.0, 1.0 ) / 3.0 );
+          vec2 topAt = vec2( vCar.z / 5.2 + 0.5, clamp( vCar.x / 2.0 + 0.5, 0.0, 1.0 ) / 3.0 );
+          vec4 dl = mix( texture2D( decals, sideAt ), texture2D( decals, topAt ), top );
+          coatColour = mix( coatColour, dl.rgb, dl.a * ( abs( normalize( vCarN ).z ) > 0.86 ? 0.0 : 1.0 ) );
+        }
+        vec3 colour = mix( coatColour, coatColour * 0.82 + 0.06, dull * 0.75 );
         colour = mix( colour, colour * 0.55 + rustTone * 0.35, blister * 0.8 );
         base = mix( base, colour, coated );
         base = mix( base, mix( primerTone * 1.2, steelTone, 0.4 ), scratch * coated * 0.55 );
@@ -185,7 +205,7 @@ function shadeByVertexKeep(shader: { fragmentShader: string }) {
   shadeByVertex(shader);
 }
 
-export function setCoat(m: THREE.MeshPhysicalMaterial & { paint: PaintUniforms }, coat: Coat) {
+export function setCoat(m: CarPaint, coat: Coat) {
   m.color.set(coat.colour);
   m.metalness = coat.finish === "metallic" ? 0.72 : 0;
   m.roughness = coat.finish === "matt" ? 0.62 : coat.finish === "metallic" ? 0.38 : 0.45;

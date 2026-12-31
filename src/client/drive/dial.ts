@@ -31,13 +31,13 @@ export class Dial {
       const a = this.angle(v / max), big = v % step === 0;
       g.lineWidth = big ? R * 0.02 : R * 0.009;
       g.beginPath(); g.moveTo(Math.cos(a) * R * 0.87, Math.sin(a) * R * 0.87); g.lineTo(Math.cos(a) * R * (big ? 0.77 : 0.82), Math.sin(a) * R * (big ? 0.77 : 0.82)); g.stroke();
-      if (big) { g.font = `600 ${R * 0.125}px "Barlow Condensed", "Arial Narrow", sans-serif`; g.fillText(String(v), Math.cos(a) * R * 0.655, Math.sin(a) * R * 0.655); }
+      if (big) { g.font = `600 ${R * 0.125}px "League Gothic", "Arial Narrow", sans-serif`; g.fillText(String(v), Math.cos(a) * R * 0.655, Math.sin(a) * R * 0.655); }
     }
     // Engine turns: a thin inner arc, red at the end.
     const top = Math.ceil(redline / 1000 + 0.8);
     for (let k = 0; k <= top; k++) { const a = this.angle(k / top); g.fillStyle = k * 1000 >= redline - 300 ? "#e2563c" : "#9db4c4"; g.beginPath(); g.arc(Math.cos(a) * R * 0.5, Math.sin(a) * R * 0.5, R * 0.013, 0, 7); g.fill(); }
     g.strokeStyle = "#a3271f"; g.lineWidth = R * 0.035; g.beginPath(); g.arc(0, 0, R * 0.5, this.angle(redline / 1000 / top), this.angle(1)); g.stroke();
-    g.fillStyle = "#9db4c4"; g.font = `500 ${R * 0.085}px "Barlow Condensed", sans-serif`; g.fillText(unit === "kmh" ? "km/h" : "mph", 0, -R * 0.24);
+    g.fillStyle = "#9db4c4"; g.font = `500 ${R * 0.085}px "League Gothic", "Arial Narrow", sans-serif`; g.fillText(unit === "kmh" ? "km/h" : "mph", 0, -R * 0.24);
     this.top = top;
   }
   private top = 7;
@@ -56,9 +56,9 @@ export class Dial {
     g.lineCap = "round";
     g.strokeStyle = this.turns > this.redline * 0.95 ? "#e2563c" : "#9db4c4"; g.lineWidth = R * 0.035; g.beginPath(); g.arc(0, 0, R * 0.44, this.angle(0), b); g.stroke();
     g.fillStyle = "#efe6d2"; g.textAlign = "center"; g.textBaseline = "middle";
-    g.font = `600 ${R * 0.36}px "Barlow Condensed", "Arial Narrow", sans-serif`; g.fillText(String(Math.round(this.shown)), 0, R * 0.06);
-    g.fillStyle = "#e2cf9c"; g.font = `600 ${R * 0.24}px "Barlow Condensed", sans-serif`; g.fillText(gear < 0 ? "R" : gear === 0 ? "N" : String(gear), 0, R * 0.62);
-    if (damaged) { g.fillStyle = "#e2563c"; g.font = `600 ${R * 0.1}px "Barlow Condensed", sans-serif`; g.fillText("DAMAGE", 0, R * 0.82); }
+    g.font = `600 ${R * 0.36}px "League Gothic", "Arial Narrow", sans-serif`; g.fillText(String(Math.round(this.shown)), 0, R * 0.06);
+    g.fillStyle = "#e2cf9c"; g.font = `600 ${R * 0.24}px "League Gothic", "Arial Narrow", sans-serif`; g.fillText(gear < 0 ? "R" : gear === 0 ? "N" : String(gear), 0, R * 0.62);
+    if (damaged) { g.fillStyle = "#e2563c"; g.font = `600 ${R * 0.1}px "League Gothic", "Arial Narrow", sans-serif`; g.fillText("DAMAGE", 0, R * 0.82); }
     // The needle.
     g.save(); g.rotate(a); g.shadowColor = "rgba(0,0,0,.6)"; g.shadowBlur = R * 0.05; g.shadowOffsetY = R * 0.03;
     g.fillStyle = "#e8743b"; g.beginPath(); g.moveTo(R * 0.56, -R * 0.022); g.lineTo(R * 0.86, 0); g.lineTo(R * 0.56, R * 0.022); g.fill(); g.restore();

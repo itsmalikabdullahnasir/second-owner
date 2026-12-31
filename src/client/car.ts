@@ -134,5 +134,57 @@ export async function buildCar(body: string, coat: Coat, fitted: Look | string =
     root.add(w);
   }
   const d = (file.userData.driver as number[]) ?? [-0.12, 0.35, 1.12];
+  // The bodywork remembers where on the car it belongs, also when a door lies on the floor.
+  root.updateMatrixWorld(true);
+  root.traverse((o) => { if (o instanceof THREE.Mesh && o.material === paint) remember(o); });
   return { root, parts, wheels, eye: new THREE.Vector3(d[1], d[2], d[0]), paint, materials };
+}
+
+const at3 = new THREE.Vector3();
+/** Gives a mesh its place on the car, once; copies of a car share the shape. */
+function remember(mesh: THREE.Mesh) {
+  const g = mesh.geometry;
+  if (g.hasAttribute("rest")) return;
+  const p = g.getAttribute("position"), at = new Float32Array(p.count * 3);
+  for (let k = 0; k < p.count; k++) at3.fromBufferAttribute(p, k).applyMatrix4(mesh.matrixWorld).toArray(at, k * 3);
+  g.setAttribute("rest", new THREE.BufferAttribute(at, 3));
+}
+
+/** Bends the bodywork where it was hit. The shape is this car's own from then on. */
+export function dentCar(model: CarModel, dents: { x: number; y: number; z: number; nx: number; nz: number; r: number; d: number }[]) {
+  const n = new THREE.Vector3(), inverse = new THREE.Matrix4(), turn = new THREE.Matrix3();
+  for (const [name, holder] of model.parts) {
+    if (["cabin", "seats", "steering", "engine", "cage"].includes(name)) continue;
+    holder.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const first = (o.userData.whole ??= o.geometry) as THREE.BufferGeometry;
+      if (!dents.length) { o.geometry = first; return; }
+      remember(o.geometry === first ? o : Object.assign(new THREE.Mesh(first), { matrixWorld: o.matrixWorld }));
+      const rest = first.getAttribute("rest"), pos = first.getAttribute("position"), nor = first.getAttribute("normal");
+      let out: Float32Array | null = null, bent: Float32Array | null = null;
+      // From the car back into the shape's own measure: only a size and a shift lie between them.
+      const box = first.boundingBox ?? (first.computeBoundingBox(), first.boundingBox!), size = new THREE.Vector3(); box.getSize(size);
+      inverse.copy(o.matrixWorld).invert(); turn.setFromMatrix4(inverse);
+      for (let k = 0; k < pos.count; k++) {
+        const x = rest.getX(k), y = rest.getY(k), z = rest.getZ(k); let dx = 0, dy = 0, dz = 0, tilt = 0;
+        for (const d of dents) {
+          const ax = x - d.x / 100, ay = (y - d.y / 100) * 1.25, az = z - d.z / 100, r = (d.r / 100) * (1 + 0.25 * Math.sin(x * 23 + z * 17 + y * 31)), q = (ax * ax + ay * ay + az * az) / (r * r);
+          if (q >= 1) continue;
+          const f = (1 - q) ** 2 * (d.d / 100) * (0.82 + 0.36 * Math.sin(x * 41 + y * 57 + z * 37));
+          dx += d.nx * f; dz += d.nz * f; dy -= f * 0.12; tilt += f * Math.sin(x * 61 + z * 53 + y * 71) * 3;
+        }
+        if (!dx && !dz) continue;
+        if (!out) { out = new Float32Array(pos.count * 3); bent = new Float32Array(pos.count * 3); for (let j = 0; j < pos.count; j++) { out.set([pos.getX(j), pos.getY(j), pos.getZ(j)], j * 3); bent.set([nor.getX(j), nor.getY(j), nor.getZ(j)], j * 3); } }
+        n.set(dx, dy, dz).applyMatrix3(turn);
+        out[k * 3] += n.x; out[k * 3 + 1] += n.y; out[k * 3 + 2] += n.z;
+        n.set(nor.getX(k) + tilt, nor.getY(k) + tilt * 0.6, nor.getZ(k) - tilt).normalize().toArray(bent!, k * 3);
+      }
+      if (!out) { o.geometry = first; return; }
+      if (o.geometry !== first) o.geometry.dispose();
+      const g = new THREE.BufferGeometry();
+      for (const [a, b] of Object.entries(first.attributes)) g.setAttribute(a, b);
+      g.setIndex(first.index); g.setAttribute("position", new THREE.BufferAttribute(out, 3)); g.setAttribute("normal", new THREE.BufferAttribute(bent!, 3));
+      o.geometry = g;
+    });
+  }
 }

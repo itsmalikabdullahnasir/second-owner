@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#22262b">
+<title>Second Owner</title>
+<meta name="description" content="Bring old cars back to life with your own hands, then sell them, race them or trade them with friends. Free, in your browser.">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>html,body{margin:0;height:100%;background:#22262b;overflow:hidden}canvas#view{position:fixed;inset:0;width:100%;height:100%;touch-action:none;opacity:0;transition:opacity .5s}canvas#view.on{opacity:1}#load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;color:#efe6d2;font:18px "Courier New",monospace}#load b{font:700 clamp(34px,9vw,76px)/1 "Arial Narrow",Impact,sans-serif;letter-spacing:.02em}#load i{display:block;width:min(320px,70vw);height:3px;background:#3a4046}#load i i{width:0;background:#a3271f;transition:width .3s}</style>
+</head>
+<body>
+<canvas id="view" aria-hidden="true"></canvas>
+<main id="ui"></main>
+<div id="notes" aria-live="polite"></div>
+<div id="load"><b>Second Owner</b><span id="what">Looking for the key</span><i><i id="bar"></i></i></div>
+<noscript>This game needs JavaScript.</noscript>
+<script type="module" src="/src/client/app/main.ts"></script>
+</body>
+</html>
