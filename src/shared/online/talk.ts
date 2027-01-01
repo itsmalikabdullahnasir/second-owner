@@ -7,6 +7,8 @@ export const PHRASES = ["Hello!", "Nice car.", "Race?", "Trade?", "Come and look
 export const SEATS = ["#a3271f", "#2f5d8a", "#e0b021", "#1f6b6b"] as const;
 export const CIRCUIT_IDS = ["harbour", "quarry", "fenwick", "beacon", "tour"] as const;
 
+/** A friend without a car that runs may take this one: an honest Minnow that belongs to nobody. */
+export const LOAN = "loan";
 export type Ask =
   | { t: "ping"; c: number }
   | { t: "say"; k: number }
@@ -22,6 +24,7 @@ export type Ask =
   | { t: "join"; car: string; stake: Offer }
   | { t: "sure"; rev: number; step: 1 | 2 }
   | { t: "loaded" }
+  | { t: "give" }
   | { t: "done"; time: number; harm: Harmed }
   | { t: "sale" }
   | { t: "look"; spot: string }

@@ -72,7 +72,7 @@ export class Ledger extends DurableObject<Env> {
   goods(id: string, o: Offer, bet: boolean): { goods: Goods; print: number } | string {
     const l = this.life(id); if (!l) return "This garage is closed."; const why = checkOffer(l.s, o, bet); if (why) return why;
     const cars = l.s.cars.filter((c) => o.cars.includes(c.id)), parts = l.s.shelf.filter((p) => o.parts.includes(p.uid));
-    return { goods: { money: o.money, cars: cars.map(shown), parts, worth: Math.round(o.money + cars.reduce((t, c) => t + worth(c, l.s.day), 0)) }, print: sumOf([o.money, cars, parts]) };
+    return { goods: { money: o.money, cars: cars.map(shown), parts, worth: Math.round(o.money + cars.reduce((t, c) => t + worth(shown(c), l.s.day), 0)) }, print: sumOf([o.money, cars, parts]) };
   }
   private print(s: State, o: Offer) { return sumOf([o.money, s.cars.filter((c) => o.cars.includes(c.id)), s.shelf.filter((p) => o.parts.includes(p.uid))]); }
 

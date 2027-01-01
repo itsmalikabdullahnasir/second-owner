@@ -1,12 +1,14 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Harmed } from "../shared/game/career.ts";
 import { FAULTS, nameOf, worth, type Car, type Spot } from "../shared/game/cars.ts";
+import { rivalCar } from "../shared/game/field.ts";
 import { makeCar } from "../shared/game/make.ts";
 import { BIDDERS } from "../shared/game/people.ts";
 import { Dice } from "../shared/game/random.ts";
 import { empty, NOTHING, shown, sumOf, type Offer } from "../shared/online/deal.ts";
 import { FASTEST, gates, leastLap, REACH } from "../shared/online/gates.ts";
 import { SIZE, unpack } from "../shared/online/motion.ts";
+import { LOAN, SEATS } from "../shared/online/talk.ts";
 import type { Ask, Goods, Member, RaceView, Runner, SaleView, TableView, Tell, View } from "../shared/online/talk.ts";
 import type { Card, Ledger } from "./ledger.ts";
 import { ask } from "./schema.ts";
@@ -116,14 +118,17 @@ export class Room extends DurableObject<Env> {
     if (a.data.t === "ping") { ws.send(JSON.stringify({ t: "pong", c: a.data.c, s: Date.now() } satisfies Tell)); return; }
     try { const why = await this.hear(m, a.data as Ask); if (why) this.send(m.id, { t: "no", why }); } catch (e) { console.error(a.data.t, e); this.send(m.id, { t: "no", why: "That did not work. Try again." }); }
   }
-  private traceOf(id: string) { let t = this.trace.get(id); if (!t) { t = { x: 0, z: 0, t: 0, fast: 0, gate: 0, gateAt: 0, last: 0, count: 0 }; this.trace.set(id, t); } return t; }
+  private traceOf(id: string) { let t = this.trace.get(id); if (!t) {
+    // After a broken line or a restart of the server the race goes on where it was written down.
+    const c = this.r?.race, x = c?.phase === "go" ? c.runners.find((q) => q.id === id) : undefined;
+    t = { x: 0, z: 0, t: 0, fast: 0, gate: x?.gate ?? 0, gateAt: x?.gate ? Date.now() : c?.startAt ?? 0, last: 0, count: 0 }; this.trace.set(id, t); } return t; }
 
   private async hear(m: Member, a: Ask): Promise<string | void> {
     const r = this.r!, t = r.table, c = r.race, s = r.sale;
     switch (a.t) {
       case "say": this.all({ t: "say", who: m.id, k: a.k }); return;
       case "card": { if (!r.members.some((x) => x.id === a.who)) return "They have left."; const k: Card | null = await this.ledger.card(a.who); if (!k) return "This garage is closed."; this.send(m.id, { t: "card", who: a.who, name: k.name, cars: k.cars, tools: k.tools, day: k.day, money: k.money }); return; }
-      case "out": { if (m.where === "race") return; const x = await this.ledger.car(m.id, a.car); if (!x) return "That car is not in your garage."; if (!x.runs) return "This car does not run."; m.where = "free"; m.car = x.car; this.trace.delete(m.id); break; }
+      case "out": { if (m.where === "race") return; const x = await this.carOf(m, a.car); if (!x) return "That car is not in your garage."; if (!x.runs) return "This car does not run."; m.where = "free"; m.car = x.car; this.trace.delete(m.id); break; }
       case "home": m.where = "garage"; m.car = null; break;
       case "bye": await this.gone(m.id); for (const ws of this.ctx.getWebSockets(m.id)) ws.close(1000, "Good night."); break;
 
@@ -149,8 +154,8 @@ export class Room extends DurableObject<Env> {
       }
       case "unrace": if (c?.phase === "gather" && !r.timers.hold) { if (c.by === m.id) { r.race = null; this.drop("gather"); } else { c.runners = c.runners.filter((x) => x.id !== m.id); this.again(c); } } else if (c?.phase === "over") r.race = null; break;
       case "join": {
-        if (!c || c.phase !== "gather" || r.timers.hold) return "The race has begun without you."; const stake = c.bet ? a.stake : NOTHING(); if (c.bet && empty(stake)) return "In a bet everybody puts something down.";
-        const [x, g] = await Promise.all([this.ledger.car(m.id, a.car), this.ledger.goods(m.id, stake, true)]); if (!x) return "That car is not in your garage."; if (!x.runs) return "This car does not run."; if (typeof g === "string") return g; if (r.race !== c || c.phase !== "gather") return "Too late.";
+        if (!c || c.phase !== "gather" || r.timers.hold) return "The race has begun without you."; const stake = c.bet ? a.stake : NOTHING(); if (c.bet && empty(stake)) return "In a bet everybody puts something down."; if (c.bet && a.car === LOAN) return "For a bet you need a car of your own.";
+        const [x, g] = await Promise.all([this.carOf(m, a.car), this.ledger.goods(m.id, stake, true)]); if (!x) return "That car is not in your garage."; if (!x.runs) return "This car does not run."; if (typeof g === "string") return g; if (r.race !== c || c.phase !== "gather") return "Too late.";
         c.runners = c.runners.filter((q) => q.id !== m.id); c.runners.push({ id: m.id, car: x.car, stake: g.goods, offer: stake, print: g.print, sure: 0, loaded: false, gate: 0, time: 0, out: "", stakesCar: stake.cars.includes(a.car) }); this.again(c); break;
       }
       case "sure": {
@@ -158,6 +163,7 @@ export class Room extends DurableObject<Env> {
         if (c.runners.every((q) => q.sure === 2)) { this.set("hold", 1500); await this.save(); await this.begin(); } break;
       }
       case "loaded": { const x = c?.runners.find((q) => q.id === m.id); if (!c || !x || c.phase !== "load") return; x.loaded = true; m.where = "race"; m.car = x.car; await this.allLoaded(false); break; }
+      case "give": { const x = c?.runners.find((q) => q.id === m.id); if (!c || !x || x.time || x.out || (c.phase !== "go" && c.phase !== "load")) return; x.out = "gave up"; if (c.phase === "load") await this.allLoaded(false); else await this.maybeClose(); break; }
       case "done": {
         const x = c?.runners.find((q) => q.id === m.id); if (!c || !x || c.phase !== "go" || x.time || x.out) return; x.harm = a.harm; const g = gates[c.circuit], need = g.at.length * c.laps, saw = (Date.now() - c.startAt) / 1000, time = Math.abs(a.time - saw) < 2.5 ? a.time : saw, tc = this.traceOf(m.id);
         if (Math.max(x.gate, tc.gate) < need - 3) x.out = "left the course"; else if (time < leastLap(c.circuit) * c.laps || tc.fast > 12) x.out = "was impossibly fast"; else { x.time = Math.round(time * 1000) / 1000; x.gate = need; if (!r.timers.last || r.timers.last > Date.now() + 90_000) { this.set("last", 90_000); c.until = r.timers.last; } }
@@ -173,6 +179,8 @@ export class Room extends DurableObject<Env> {
     }
     await this.tell();
   }
+
+  private async carOf(m: Member, id: string): Promise<{ car: Car; runs: boolean } | null> { return id === LOAN ? { car: { ...rivalCar({ name: m.name, body: "minnow", tune: 0, colour: SEATS[m.seat] }, "D"), id: LOAN }, runs: true } : this.ledger.car(m.id, id); }
 
   // ---- the table ----
   private async finishTable() {
