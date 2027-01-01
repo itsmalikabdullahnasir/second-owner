@@ -74,13 +74,13 @@ export class Stage {
     this.height = Math.max(1, Math.round(box.height || innerHeight));
     const ratio = Math.min(devicePixelRatio, 1.5) * this.quality.scale * EASE[this.ease].size, samples = Math.min(this.quality.samples, EASE[this.ease].samples), small = (n: number) => Math.max(2, Math.round(n * ratio));
     this.renderer.setPixelRatio(1);
-    const full = Math.min(devicePixelRatio, this.quality.level === "high" ? 1.5 : 1);
-    // The last step is always drawn in the size of the screen. Only the 3D picture before it gets smaller.
+    const full = Math.min(devicePixelRatio, this.quality.level === "high" ? 1.5 : 1) * EASE[this.ease].last;
+    // The last step is drawn in the size of the screen as long as that can be afforded. The 3D picture before it gets smaller first.
     this.renderer.setSize(Math.max(2, Math.round(this.width * full)), Math.max(2, Math.round(this.height * full)), false);
     this.target?.dispose();
     this.glare.forEach((g) => g.dispose());
     const w = small(this.width), h = small(this.height);
-    this.target = new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, samples });
+    this.target = new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, samples, resolveDepthBuffer: false });
     this.glare = [];
     if (this.quality.bloom && EASE[this.ease].glare) for (let k = 1; k < 6; k++) this.glare.push(new THREE.WebGLRenderTarget(Math.max(2, w >> (k + 1)), Math.max(2, h >> (k + 1)), { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, depthBuffer: false }));
     this.grade.uniforms.dot1.value.set(1 / w, 1 / h); this.grade.uniforms.sharp.value = w < canvas.width ? 0.05 : 0; this.grade.uniforms.smooth1.value = samples ? 0 : 1;
@@ -128,12 +128,13 @@ export class Stage {
 }
 
 /**
- * What the automatic mode gives up, in this order: first size, which the last step sharpens again, and the chip's own edge
- * smoothing only at the very end, because without it thin chrome lines break into dashes.
+ * What the automatic mode gives up, in this order: size, which the last step sharpens again, then the size of that last step and
+ * how far away small things are drawn (`far`). The chip's own edge smoothing always stays: measured, it costs next to nothing, and
+ * without it thin chrome lines break into dashes.
  */
 export const EASE = [
-  { size: 1, samples: 4, glare: true }, { size: 1, samples: 2, glare: true }, { size: 0.88, samples: 2, glare: true }, { size: 0.76, samples: 2, glare: true },
-  { size: 0.68, samples: 2, glare: false }, { size: 0.68, samples: 0, glare: false }, { size: 0.58, samples: 0, glare: false },
+  { size: 1, samples: 4, glare: true, last: 1, far: 1 }, { size: 1, samples: 2, glare: true, last: 1, far: 1 }, { size: 0.88, samples: 2, glare: true, last: 1, far: 1 }, { size: 0.78, samples: 2, glare: true, last: 0.9, far: 0.85 },
+  { size: 0.7, samples: 2, glare: false, last: 0.8, far: 0.7 }, { size: 0.6, samples: 2, glare: false, last: 0.7, far: 0.55 }, { size: 0.5, samples: 2, glare: false, last: 0.6, far: 0.4 },
 ] as const;
 
 /** Watches the time of each picture and gives things up or takes them back, so that the game stays smooth. */

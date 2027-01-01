@@ -55,6 +55,8 @@ export class WorldView {
   lamps: Lamp[] = [];
   private lights: THREE.PointLight[] = [];
   private fine: { mesh: THREE.Mesh; reach: number }[] = [];
+  /** How much of its usual distance small things are drawn at. */
+  far = 1;
   private fleet: { mesh: THREE.InstancedMesh; list: typeof MOORINGS }[] = [];
   private beam = lightBeam();
   headlight = new THREE.SpotLight(0xffe6bd, 0, 130, 0.5, 0.7, 0.9);
@@ -73,7 +75,7 @@ export class WorldView {
     const walls = kitMaterial(wc, ws, v.weather);
     for (const k of b.kits) { const mesh = new THREE.Mesh(geometryOf(k), walls); mesh.castShadow = mesh.receiveShadow = true; v.scene.add(mesh); }
     const reachOf = { low: 55, medium: 95, high: 170 }[quality.level];
-    for (const k of b.fine) { const mesh = new THREE.Mesh(geometryOf(k), walls); mesh.receiveShadow = true; v.fine.push({ mesh, reach: reachOf + mesh.geometry.boundingSphere!.radius }); v.scene.add(mesh); }
+    for (const k of b.fine) { const mesh = new THREE.Mesh(geometryOf(k), walls); mesh.receiveShadow = true; v.fine.push({ mesh, reach: reachOf }); v.scene.add(mesh); }
     await document.fonts.load("40px 'League Gothic'").catch(() => []);
     { const mesh = new THREE.Mesh(geometryOf(b.sign), signMaterial(v.weather, quality.anisotropy)); mesh.receiveShadow = true; mesh.renderOrder = 1; v.scene.add(mesh); }
     b.boats.forEach((k, n) => { const list = MOORINGS.filter((m) => m[3] === n), mesh = new THREE.InstancedMesh(geometryOf(k), walls, list.length); mesh.receiveShadow = true; mesh.castShadow = quality.level !== "low"; v.fleet.push({ mesh, list }); v.scene.add(mesh); });
@@ -136,7 +138,7 @@ export class WorldView {
     this.ground.update(camera);
     this.grass?.userData.update(camera);
     this.trees.update(camera);
-    for (const f of this.fine) f.mesh.visible = f.mesh.geometry.boundingSphere!.center.distanceTo(camera.position) < f.reach;
+    for (const f of this.fine) f.mesh.visible = f.mesh.geometry.boundingSphere!.center.distanceTo(camera.position) < f.mesh.geometry.boundingSphere!.radius + f.reach * this.far;
     if (camera.position.z < -380) this.rock();
     this.beam.visible = this.weather.night.value > 0.3; if (this.beam.visible) this.beam.rotation.y = this.weather.time.value * 0.6;
     // Move the shadow in whole texels, so that its edges do not crawl.

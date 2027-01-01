@@ -10,7 +10,7 @@ import { drawDecals, SkinView } from "../garage/skin.ts";
 import { harmOf, lookOf, specOf, type Car as Owned } from "../../shared/game/cars.ts";
 import type { Coat } from "../paint.ts";
 import type { WorldView } from "../scene/world.ts";
-import type { Stage } from "../stage.ts";
+import { EASE, type Stage } from "../stage.ts";
 import { DriveCamera } from "./camera.ts";
 import { CarView } from "./carview.ts";
 import { Effects } from "./effects.ts";
@@ -68,7 +68,7 @@ export class Drive {
       if (mine || this.stage.quality.level === "high") skin = new SkinView(this.stage.renderer, model, look.owned, mine ? 1024 : 512);
       drawDecals(model, look.owned.coat);
     }
-    weld(model);
+    weld(model, [], mine ? (this.stage.quality.level === "high" ? "no" : "outside") : "all");
     const car = this.sim.addCar(sheet, look.spec ?? sheet.spec, x, z, heading, look.harm, ghost);
     const view = new CarView(car, model, this.world.scene);
     view.skin = skin;
@@ -124,6 +124,7 @@ export class Drive {
     this.cabin();
     this.lightUp();
     this.camera.update(this.me, dt, this.clear, (x, z) => heightAt(this.world.built.land, x, z));
+    this.world.far = EASE[this.stage.ease].far;
     this.world.update(this.camera.camera, this.me.position, dt);
     this.stage.renderer.shadowMap.autoUpdate = true;
     this.stage.grade.uniforms.exposure.value = this.world.sky.exposure;

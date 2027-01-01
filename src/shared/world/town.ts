@@ -127,7 +127,7 @@ export function buildTown(land: Land): Town {
   };
   for (const [x0, n] of [[96, 5], [-26, 6], [-128, 4], [222, 4]] as const) for (let k = 0; k < n; k++) {
     const x = x0 + k * 5.7 + q() * 0.5;
-    fix({ kind: "loft", x, z: -590 + q() * 1.2, y: 2.4, turn: Math.PI + (q() - 0.5) * 0.05, w: 4.4, d: 5.6, h: 5.2 + q() * 2.6, floors: 2, look: "wood", tint: any([0x2b2f33, 0x9b3d2d, 0x2f5f77, 0xe3d8bd, 0x3f6b52, 0xd39a34, 0x2b2f33]), roof: "slate" }, [[0, 3.5, 0, 2.2, 4, 2.8]]);
+    fix({ kind: "loft", x, z: -590 + q() * 1.2, y: 2.4, turn: Math.PI + (q() - 0.5) * 0.05, w: 4.4, d: 5.6, h: 5.2 + q() * 2.6, floors: 2, look: "wood", tint: any([0x59636b, 0xb04a36, 0x3f7c99, 0xeee3c8, 0x55906f, 0xdfa73e, 0x59636b]), roof: "slate" }, [[0, 3.5, 0, 2.2, 4, 2.8]]);
   }
   fix({ kind: "church", x: 130, z: -384, y: heightAt(land, 136, -384), turn: Math.PI / 2, w: 11, d: 26, h: 8.5, floors: 1, look: "concrete", tint: 0xd8cdb8, roof: "slate" }, [[0, 5, -3, 5.5, 7, 10], [0, 10, 10, 3.4, 14, 3.4]]);
   for (const [x, l] of [[-165, 40], [-72, 46], [62, 52], [196, 44]] as const) fix({ kind: "pier", x, z: -606 - l / 2, y: 2.38, turn: 0, w: 4.4, d: l, h: 0.2, floors: 0, look: "wood", tint: 0xb39a78, roof: "flat" }, [[0, -0.2, 0, 2.2, 0.2, l / 2]]);
