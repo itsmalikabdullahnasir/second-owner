@@ -52,10 +52,13 @@ export class Store {
     this.state = state;
     this.queue = this.queue.filter((q) => q.n > n);
     for (const q of this.queue) { const r = apply(this.state, q.a); if (r.ok) this.state = r.state; }
-    this.n = Math.max(this.n, n);
+    // The server counts without gaps.
+    this.queue.forEach((q, k) => (q.n = n + 1 + k)); this.n = n + this.queue.length;
     this.save();
     for (const f of this.hear) f(this.state, null, []);
   }
+  /** Another life, opened with its recovery code. */
+  adopt(state: State, n: number) { this.queue = []; this.take(state, n); }
   confirmed(n: number) { this.queue = this.queue.filter((q) => q.n > n); this.save(); }
   save() {
     try { localStorage.setItem(LIFE, JSON.stringify({ state: this.state, queue: this.queue, n: this.n, start: this.start })); this.broken = false; } catch { this.broken = true; }
