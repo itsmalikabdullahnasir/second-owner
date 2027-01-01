@@ -10,7 +10,12 @@ A new session continues from the first open line. Rules that always apply: commi
 - [x] 5 Weather, night, rivals, story
 - [x] 6 Online: rooms, visits, races, auctions, trades, bets
 - [x] 7 First ten minutes
-- [ ] 8 Polish, publish, test live
+- [x] 8 Polish, publish, test live
+
+## Known to be weak
+- Houses outside the town centre are plain, and the island has little life besides traffic and rivals
+- Real phones and real gamepads were never in the test, only their signals in a browser
+- A story of 4 to 6 hours was worked out from bot careers, no person has played it through
 
 ## Running it here
 - `npm run dev` for the pages (5180 with `--port 5180`), `npm run server` for the rooms (port 18780)

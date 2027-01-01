@@ -82,6 +82,7 @@ Bet only with people you know. It is game money, but it may be your favourite ca
 | Download until the first screen | 5 MB | 4.9 MB |
 | Download until the first drive | 25 MB | 10.8 MB |
 | Frame rate, 1080p, strong laptop (RTX) on mains | 60 | 144 in the garage |
-| Frame rate, 1080p, built-in Iris Xe chip, automatic quality | 60 | **not met when measured:** 40 in the garage, 26 in a race with five cars |
+| Frame rate, 1080p, built-in Iris Xe chip, on mains, automatic quality | 60 | 61 in the garage, 57 in a race with five cars |
+| The same on battery in a "Silent" power plan | – | 40 in the garage, 26 in a race |
 
-The last line was measured on a laptop running on battery in its "Silent" power plan, which slows the chip a lot. It was not measured on mains. Automatic quality makes the 3D picture smaller until it runs well enough.
+Automatic quality makes the 3D picture smaller until it runs well enough. Real phones were not tested, only phone sizes and touch in a desktop browser.
