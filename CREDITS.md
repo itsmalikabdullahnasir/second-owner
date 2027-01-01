@@ -72,3 +72,4 @@ Poly Haven's works were made smaller and packed again for the web; some were joi
 
 ## Code from others
 three.js (MIT), Rapier (Apache-2.0), meshoptimizer (MIT), zod (MIT).
+The full font licences are served at `/fonts-licence.txt`.
