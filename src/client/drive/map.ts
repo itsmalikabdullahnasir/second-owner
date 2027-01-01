@@ -21,12 +21,13 @@ export function island(land: Land): HTMLCanvasElement {
   for (const [w, colour] of [[3.4, "#5d5a50"], [0, ""]] as const) for (const r of land.roads) { path((k) => at(r.x[k], r.z[k]), r.count, r.closed); x.lineWidth = Math.max(2, r.plan.half * 2 * PX) + (w ? w - 1 : -0.4); x.strokeStyle = colour || (r.plan.surface === "gravel" || r.plan.surface === "sand" ? "#d6c08c" : "#fbf6e9"); x.stroke(); }
   return (sheet = c);
 }
-export interface Mark { x: number; z: number; kind: "me" | "car" | "goal" | "home" | "find" | "rival" | "job"; heading?: number; colour?: string }
+export interface Mark { x: number; z: number; kind: "me" | "car" | "goal" | "home" | "find" | "rival" | "job" | "feat"; stars?: number; heading?: number; colour?: string }
 export function drawMark(x: CanvasRenderingContext2D, m: Mark, s: number) {
   x.save(); x.lineWidth = 2; x.strokeStyle = "#22262b";
   if (m.kind === "me" || m.kind === "car") { x.rotate(-(m.heading ?? 0)); x.fillStyle = m.kind === "me" ? "#a3271f" : m.colour ?? "#f4ecd8"; x.beginPath(); x.moveTo(0, -s); x.lineTo(s * 0.7, s * 0.8); x.lineTo(0, s * 0.4); x.lineTo(-s * 0.7, s * 0.8); x.closePath(); }
   else if (m.kind === "goal") { x.fillStyle = "#a3271f"; x.beginPath(); x.moveTo(0, s * 0.9); x.lineTo(0, -s); x.lineTo(s, -s * 0.5); x.lineTo(0, 0); x.closePath(); }
   else if (m.kind === "home") { x.fillStyle = "#1f4d3f"; x.beginPath(); x.moveTo(-s * 0.8, s * 0.8); x.lineTo(-s * 0.8, -s * 0.1); x.lineTo(0, -s); x.lineTo(s * 0.8, -s * 0.1); x.lineTo(s * 0.8, s * 0.8); x.closePath(); }
+  else if (m.kind === "feat") { x.fillStyle = m.colour ?? "#a3271f"; x.beginPath(); x.arc(0, 0, s * 0.86, 0, 7); x.fill(); x.stroke(); x.fillStyle = (m.stars ?? 0) >= 3 ? "#ffd75e" : "#f4ecd8"; x.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, q = s * (k % 2 ? 0.27 : 0.62); x.lineTo(Math.cos(a) * q, Math.sin(a) * q); } x.closePath(); x.fill(); x.restore(); return; }
   else { x.fillStyle = m.kind === "find" ? "#e2cf9c" : m.kind === "job" ? "#9db4c4" : m.colour ?? "#fff"; x.beginPath(); if (m.kind === "rival") x.arc(0, 0, s * 0.8, 0, 7); else if (m.kind === "job") x.rect(-s * 0.7, -s * 0.7, s * 1.4, s * 1.4); else { x.moveTo(0, -s); x.lineTo(s, 0); x.lineTo(0, s); x.lineTo(-s, 0); x.closePath(); } }
   x.fill(); x.stroke(); if (m.kind === "find") { x.fillStyle = "#22262b"; x.font = `700 ${s * 1.5}px "Courier Prime", monospace`; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("?", 0, 1); } x.restore();
 }

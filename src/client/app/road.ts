@@ -1,5 +1,9 @@
 import * as THREE from "three";
-import { heightAt, type Land } from "../../shared/world/land.ts";
+import { groundOf, heightAt, type Land } from "../../shared/world/land.ts";
+import { rampMesh, rampsOn, withRamps } from "../../shared/world/ramps.ts";
+import { KIND, starsFor, UNIT, type Feat } from "../../shared/game/feats.ts";
+import { Chain } from "../../shared/game/skills.ts";
+import type { Said } from "../../shared/game/watchfeats.ts";
 import { CIRCUITS, DRAG, DRIFTS, PLACES, type P } from "../../shared/world/layout.ts";
 import { lengthOf, nearestRoad, route } from "../../shared/world/route.ts";
 import { buildTrack, locate, pathTrack } from "../../shared/race/track.ts";
@@ -7,7 +11,7 @@ import { NATURES, Pilot } from "../../shared/race/pilot.ts";
 import { BODIES } from "../../shared/bodies.ts";
 import { rideOf, rivalCar } from "../../shared/game/field.ts";
 import { fieldOf, weatherAt, type EventPlan, type Opponent, type Weather } from "../../shared/game/events.ts";
-import { GULLS, HIDEOUTS, room, STOPS, type Job, type News } from "../../shared/game/career.ts";
+import { GULLS, HIDEOUTS, perk, room, starsOf, STOPS, type Job, type News } from "../../shared/game/career.ts";
 import { nameOf, type Car } from "../../shared/game/cars.ts";
 import { part } from "../../shared/parts.ts";
 import { figuresOf, sentence, type Figures } from "../../shared/game/figures.ts";
@@ -25,6 +29,9 @@ import { Ears } from "../drive/ears.ts";
 import { Friends } from "../drive/friends.ts";
 import type { Line } from "../net/line.ts";
 import { LOAN, SEATS, type RaceView } from "../../shared/online/talk.ts";
+import { Challenges, say as tellFeat } from "../drive/challenges.ts";
+import { Rewind } from "../drive/rewind.ts";
+import { featSheet } from "../ui/feats.ts";
 import { clock, Hud, mapSheet } from "../drive/hud.ts";
 import { Input, KEYS } from "../drive/input.ts";
 import type { Mark } from "../drive/map.ts";
@@ -56,6 +63,7 @@ export async function prepare(stage: Stage) {
 export class Trip {
   drive!: Drive; world!: WorldView; hud!: Hud; ears!: Ears; damage!: Damage; mode!: Mode; store: Store; stage: Stage; land!: Land; weather!: Weather; wet = 0; lastLap = false;
   private car: Car | null = null; private rain!: Rain; private lampsOn = 0; private way: P[] | null = null; private flag: THREE.Group | null = null; private props: THREE.Object3D[] = []; private time = 0; private ended = false; private resolve!: (d: Done) => void; private promise = new Promise<Done>((r) => (this.resolve = r)); private last: [number, number] = [0, 0]; private hits = 0; private slow = 0; private traffic: { p: Pilot; v: CarView }[] = []; private towed: Towed | null = null;
+  chain: Chain | null = null; rewind: Rewind | null = null; feats: Challenges | null = null; private blow = 0; private best = 99; private glass: [number, number, number] | null = null;
   plan: Plan; news: News[] = []; line: Line | null; friends: Friends | null = null; private deaf: () => void = () => undefined;
 
   private constructor(plan: Plan, o: { stage: Stage; store: Store; line: Line | null }) { this.line = o.line; this.plan = plan; this.stage = o.stage; this.store = o.store; }
@@ -85,15 +93,15 @@ export class Trip {
       const body = job!.body, c = rivalCar({ name: `owner ${job!.id}`, body, tune: 0, colour: ["#1f4a3a", "#e6dcc2", "#2f5d8a", "#a3271f"][job!.to % 4] }, "D", day), look = lookFor(c); if (job!.kind === "tow") { look.spec = { ...look.spec!, mass: look.spec!.mass + 420, coat: undefined } as typeof look.spec; }
       me = await t.drive.add(look, ...spawn, true); t.ears = new Ears(t.drive); t.ears.voice(me, planOf(c));
     }
-    mark("mine"); t.damage = new Damage(me.sim, o.store.settings.light); t.damage.onBreak = (x) => { if (x === "glass") { sound.play("glass"); const m = me.model.materials.glassFront as THREE.MeshPhysicalMaterial; m.roughness = 0.4; m.opacity = Math.max(m.opacity, 0.46); m.color.set(0x7d8787); } else { me.lampsLeft = Math.max(0.25, me.lampsLeft - 0.4); sound.play("glass", 0.6); } };
+    mark("mine"); t.damage = new Damage(me.sim, o.store.settings.light); t.damage.onBreak = (x) => { if (x === "glass") { sound.play("glass"); const m = me.model.materials.glassFront as THREE.MeshPhysicalMaterial; t.glass ??= [m.roughness, m.opacity, m.color.getHex()]; m.roughness = 0.4; m.opacity = Math.max(m.opacity, 0.46); m.color.set(0x7d8787); } else { me.lampsLeft = Math.max(0.25, me.lampsLeft - 0.4); sound.play("glass", 0.6); } };
     if (t.car && t.car.parts.lamps.c < 15) me.lampsLeft = 0.35;
     t.drive.onHit.push((x) => t.hit(x));
-    t.hud = new Hud(t.land, t.drive, o.store.settings, { pause: () => t.pause(), camera: () => t.nextCamera(), reset: () => t.reset(), map: () => t.map() }); document.querySelector("#ui")!.append(t.hud.root);
+    t.hud = new Hud(t.land, t.drive, o.store.settings, { pause: () => t.pause(), camera: () => t.nextCamera(), reset: () => t.reset(), map: () => t.map(), rewind: () => t.turnBack() }); document.querySelector("#ui")!.append(t.hud.root);
     t.settings();
     if (line && (plan.kind === "free" || plan.kind === "room")) t.friends = new Friends(line, t.drive, t.ears, plan.kind === "free" ? "free" : "race");
-    o.say("Turning the key"); await t.prepare(job, o.say);
+    o.say("Turning the key"); await t.prepare(job, o.say); t.stunts();
     mark("others");
-    t.drive.think.push((dt) => { t.mode.think(dt); for (const x of t.traffic) x.p.think(dt, t.drive.sim.cars); });
+    t.drive.think.push((dt) => { t.mode.think(dt); t.watch(dt); for (const x of t.traffic) x.p.think(dt, t.drive.sim.cars); });
     for (let k = 0; k < 40; k++) t.drive.sim.step();
     t.last = [me.sim.body.position[0], me.sim.body.position[2]]; t.drive.camera.snap(); sound.inside(0); addEventListener("keydown", t.key);
     // Compile everything once behind the curtain, so that the first corner does not stutter.
@@ -165,7 +173,46 @@ export class Trip {
   /** Called by the page when a race of the room begins while somebody is out for a drive. */
   jump(next: Plan) { if (this.ended) return; this.ended = true; this.leave(next); }
 
+  // ---- skills, stars and turning back time ----
+  private stunts() {
+    const s = this.store.state, k = this.plan.kind, lap = this.mode instanceof LapRace; if (k === "free" || lap) this.chain = new Chain(s.perks ?? []);
+    if ((k === "free" && !this.friends) || (lap && k !== "room")) { this.rewind = new Rewind(this.drive, this.damage, k === "free" ? Infinity : perk(s, "tape") ? 5 : 3); if (this.chain) this.rewind.memories.push(this.chain as never); if (this.mode instanceof LapRace) this.rewind.memories.push(this.mode.memory); }
+    this.hud.turns(this.rewind ? this.rewind.left : null);
+  }
+  /** Thirty times a second: what did the car just do? */
+  private watch(dt: number) {
+    const c = this.chain; if (!c || this.ended) return; const me = this.drive.me.sim, b = me.body, h = headingOf(b), sin = Math.sin(h), cos = Math.cos(h), speed = Math.hypot(b.velocity[0], b.velocity[2]), ahead = b.velocity[0] * sin + b.velocity[2] * cos, across = b.velocity[0] * cos - b.velocity[2] * sin;
+    const angle = speed > 3 ? Math.abs(Math.atan2(across, ahead)) * 57.3 : 0, wheels = me.car.wheels.reduce((n, w) => n + (w.onGround ? 1 : 0), 0), upright = 1 - 2 * (b.rotation[0] ** 2 + b.rotation[2] ** 2) > 0.45, mode = this.mode;
+    const racing = mode instanceof LapRace; if (racing && mode.phase !== "race") { this.blow = 0; return; }
+    const others: { id: number; gap: number; pass: number }[] = []; for (const o of this.drive.sim.cars) { if (o === me) continue; const q = o.body.position, x = q[0] - b.position[0], z = q[2] - b.position[2]; if (x * x + z * z > 400) { others.push({ id: o.id, gap: 99, pass: 0 }); continue; } const side = Math.abs(x * cos - z * sin) - me.sheet.hull[0] - o.sheet.hull[0], long = Math.abs(x * sin + z * cos) - me.sheet.hull[2] - o.sheet.hull[2]; others.push({ id: o.id, gap: long < 0.4 ? side : 99, pass: Math.hypot(b.velocity[0] - o.body.velocity[0], b.velocity[2] - o.body.velocity[2]) }); }
+    const news = c.tick(dt, { speed, angle, wheels, upright, yaw: b.spin[1], blow: this.blow, others }); this.blow = 0;
+    if (racing) { const place = mode.order.indexOf(mode.me) + 1; if (this.best === 99 || mode.time < 4) this.best = place; else if (place < this.best) { this.best = place; c.add("pass", 220); } }
+    for (const n of news) if (n.what === "bank") this.bank(n.points, n.text); else if (n.what === "lost") { this.hud.ended(n.text, n.points, false); sound.play("bad", 0.6); } else if (n.what === "saved") note("That knock did not count. Good nerves."); else sound.play("tape", 0.8);
+    if (this.feats) for (const x of this.feats.watch.tick(dt, { x: b.position[0], z: b.position[2], speed, angle, wheels, upright })) this.feat(x);
+  }
+  private bank(points: number, text: string) {
+    if (points < 1) return; const r = this.store.do({ t: "chain", points }); this.hud.ended(text === "×1" ? "Banked" : `Banked ${text}`, points, true); sound.play("coin", 0.7);
+    if (r.ok) for (const n of r.news) { sound.play("good"); note(`${n.text}. Spend it under Stars, in the garage or on the map.`, "hand", 6000); }
+  }
+  private feat(x: Said) {
+    const f = x.feat; if (x.at === "begin") { if (f.kind !== "jump") { this.hud.call(f.name, f.kind === "drift" ? "Slide through to the other board" : "Fast to the other board", 1.8); sound.play("lamp", 0.6); } return; }
+    if (x.at !== "end") { if (f.kind !== "jump") this.hud.call("Off the stretch", f.name, 1.4); return; }
+    const was = this.store.state.feats?.[f.id] ?? 0, had = starsFor(f, was), now = starsFor(f, x.value), next = f.stars[Math.max(now, had)], r = this.store.do({ t: "feat", id: f.id, value: x.value });
+    if (f.kind === "trap") sound.play("lamp"); this.hud.call(`${"★".repeat(now)}${"☆".repeat(3 - now)}`, `${tellFeat(f, x.value)}${next ? `, next star at ${Math.round(next).toLocaleString("en-GB")}` : r.ok ? ", your best" : ""}`, 2.6);
+    if (now > had) { this.feats?.fresh(f.id); this.chain?.add("star", 400 * now, now - 1); sound.play("good"); if (r.ok) for (const n of r.news) if (n.kind === "money") note(`${n.text}: +${pounds(n.amount ?? 0)}. ${starsOf(this.store.state)} stars.`); else if (n.kind === "find") { sound.play("bell"); note(n.text, "hand", 9000); } } else if (r.ok) this.feats?.fresh(f.id);
+  }
+  private turnBack() {
+    const r = this.rewind; if (!r || this.ended || r.running || sheetOpen()) return; if (this.mode instanceof LapRace && this.mode.phase !== "race") return;
+    if (!r.left) { note("No time left to turn back in this race."); return; } if (!r.begin()) return; sound.play("paper"); this.hud.noQuestion(); this.hud.root.classList.add("back"); this.hud.turns(r.left);
+  }
+  private turned() {
+    this.hud.root.classList.remove("back"); this.feats?.watch.drop(); this.drive.input.clear(); this.blow = 0; const p = this.drive.me.sim.body.position; this.last = [p[0], p[2]]; sound.play("lamp", 0.5);
+    if (this.glass && !this.damage.harm.glass) { const m = this.drive.me.model.materials.glassFront as THREE.MeshPhysicalMaterial; [m.roughness, m.opacity] = this.glass; m.color.setHex(this.glass[2]); this.glass = null; } if (!this.damage.harm.lamps) this.drive.me.lampsLeft = this.car && this.car.parts.lamps.c < 15 ? 0.35 : 1;
+  }
+
   private async startFree() {
+    // The ramps belong to the open road only: no race meets them.
+    { const ramps = rampsOn(groundOf(this.land)), sim = this.drive.sim; sim.ground = withRamps(sim.ground, ramps); sim.level = 1; for (const r of ramps) { const m = rampMesh(r); sim.addMesh(m.points, m.index); } this.feats = new Challenges(this.land, ramps, () => this.store.state); this.world.scene.add(this.feats.group); }
     const s = this.store.state, land = this.land, gulls = new Map<string, THREE.Object3D>();
     for (const g of GULLS) if (!s.spots.includes(g.id)) { const m = tinGull(); m.position.set(g.at[0], landY(land, ...g.at) + 1.1, g.at[1]); this.prop(m); gulls.set(g.id, m); }
     // Rivals who know the name stand beside their cars.
@@ -180,7 +227,7 @@ export class Trip {
     let near = "", place = "", since = 0;
     if (s.count.km < 1) setTimeout(() => this.hud.call("Your car. Your road.", this.drive.input.device === "touch" ? "Thumb left to steer, pedals right" : "W or ↑ to go, C for the camera", 5), 400);
     this.mode = {
-      marks: () => [{ x: 0, z: -520, kind: "home" }, ...[...(this.friends?.list.values() ?? [])].filter((f) => f.past.length).map((f) => ({ x: f.view.position.x, z: f.view.position.z, heading: headingOf(f.view.sim.body), kind: "car" as const, colour: SEATS[f.m.seat] })), ...met.map((m) => ({ x: m.x, z: m.z, kind: "rival" as const, colour: m.r.colour })), ...sheds.filter((x) => !this.store.state.spots.includes(x.id) && Math.hypot(x.at[0] - this.drive.me.position.x, x.at[1] - this.drive.me.position.z) < 330).map((x) => ({ x: x.at[0], z: x.at[1], kind: "find" as const }))],
+      marks: () => [...this.feats!.marks(this.drive.me.position.x, this.drive.me.position.z, 260), { x: 0, z: -520, kind: "home" }, ...[...(this.friends?.list.values() ?? [])].filter((f) => f.past.length).map((f) => ({ x: f.view.position.x, z: f.view.position.z, heading: headingOf(f.view.sim.body), kind: "car" as const, colour: SEATS[f.m.seat] })), ...met.map((m) => ({ x: m.x, z: m.z, kind: "rival" as const, colour: m.r.colour })), ...sheds.filter((x) => !this.store.state.spots.includes(x.id) && Math.hypot(x.at[0] - this.drive.me.position.x, x.at[1] - this.drive.me.position.z) < 330).map((x) => ({ x: x.at[0], z: x.at[1], kind: "find" as const }))],
       think: () => undefined,
       frame: (dt) => {
         const p = this.drive.me.position, v = Math.hypot(...this.drive.me.sim.body.velocity), st = this.store.state;
@@ -190,11 +237,11 @@ export class Trip {
         if (v < 4.5) { if (shed) this.hud.question(`${shed.name}. Something stands under a sheet.`, "Look", () => this.look(shed)); else if (who) this.hud.question(`${who.r.short} is leaning on ${who.r.car}.`, "Talk", () => this.talk(who.r)); else if (home) this.hud.question("Home.", "Into the garage", () => this.home()); } else this.hud.noQuestion();
         this.hud.slip(`${place || "Saltmarrow"}<br><small>${this.weather.words}${this.way ? `<br>${Math.round(lengthOf(this.way) / 10) * 10} m to the flag` : ""}${[...(this.friends?.list.values() ?? [])].map((f) => `<br>${f.m.name.replace(/[<>&]/g, "")}: ${Math.round(f.view.position.distanceTo(p) / 10) * 10} m`).join("")}</small>`);
       },
-      reset: () => this.drive.reset(), dispose: () => undefined,
+      reset: () => { this.drive.reset(); this.feats?.watch.drop(); }, dispose: () => undefined,
     };
   }
   private look(x: (typeof HIDEOUTS)[number]) {
-    const s = sheet(x.name, (b) => { const st = this.store.state, full = st.cars.length >= room(st), poor = st.money < x.price; add(b, h("p", { class: "hand" }, x.line), h("p", null, x.price ? `They want ${pounds(x.price)} for it, as it stands.` : "It costs nothing. It only has to leave."), full && h("p", { class: "bad" }, "There is no room in your garage."), poor && h("p", { class: "bad" }, "You do not have that much."), h("div", { class: "row" }, h("button", { class: "enamel", disabled: full || poor, onclick: () => { const r = this.store.do({ t: "find", spot: x.id }); s.close(); if (r.ok) { sound.play("stamp"); stamp("Found", "The tow truck brings it home"); for (const p of this.props) if (Math.hypot(p.position.x - x.at[0], p.position.z - x.at[1]) < 2) p.removeFromParent(); } else note(r.why, "bad"); } }, x.price ? "Pay and tow it home" : "Tow it home"), h("button", { class: "tape", onclick: () => s.close() }, "Leave it"))); });
+    const s = sheet(x.name, (b) => { const st = this.store.state, full = st.cars.length >= room(st), poor = st.money < x.price, shut = starsOf(st) < (x.stars ?? 0); if (shut) { add(b, h("p", { class: "hand" }, x.line), h("p", null, `There is a lock on it, and ${x.stars} stars are scratched into the steel. You have ${starsOf(st)}.`), h("p", { class: "quiet" }, "Stars wait on the open road: cameras, drift bends, jumps and fast stretches. The map shows them."), h("div", { class: "row" }, h("button", { class: "enamel", onclick: () => s.close() }, "I will be back"))); return; } add(b, h("p", { class: "hand" }, x.line), h("p", null, x.price ? `They want ${pounds(x.price)} for it, as it stands.` : "It costs nothing. It only has to leave."), full && h("p", { class: "bad" }, "There is no room in your garage."), poor && h("p", { class: "bad" }, "You do not have that much."), h("div", { class: "row" }, h("button", { class: "enamel", disabled: full || poor, onclick: () => { const r = this.store.do({ t: "find", spot: x.id }); s.close(); if (r.ok) { sound.play("stamp"); stamp("Found", "The tow truck brings it home"); for (const p of this.props) if (Math.hypot(p.position.x - x.at[0], p.position.z - x.at[1]) < 2) p.removeFromParent(); } else note(r.why, "bad"); } }, x.price ? "Pay and tow it home" : "Tow it home"), h("button", { class: "tape", onclick: () => s.close() }, "Leave it"))); });
   }
   private talk(r: Rival) {
     const st = this.store.state, got = st.pages.includes(r.id), car = this.car!; sound.play("door", 0.5);
@@ -265,7 +312,7 @@ export class Trip {
   private wentHome = false; private handsOff = false;
   /** Out of the car. Whatever the drive did to it is written down. */
   private leave(next?: Plan) {
-    if (this.wentHome) return; this.wentHome = true; if (this.line?.me?.where === "free") this.line.say({ t: "home" });
+    if (this.wentHome) return; this.wentHome = true; const c = this.chain?.flush() ?? 0; if (c > 0) this.store.do({ t: "chain", points: c }); if (this.line?.me?.where === "free") this.line.say({ t: "home" });
     if ((this.plan.kind === "free" || this.plan.kind === "test" || (this.plan.kind === "room" && !this.staked)) && this.car && this.store.car(this.car.id)) { const r = this.store.do({ t: "drive", car: this.car.id, harm: this.harm() }); if (r.ok) this.news.push(...r.news); }
     this.resolve({ news: this.news, next });
   }
@@ -285,12 +332,14 @@ export class Trip {
 
   // ---- while driving ----
   private hit(x: { car: CarView["sim"]; power: number; at: number[]; from: number[] }) {
-    const me = this.drive.me, d = this.damage; d.hit(x as never, this.time); if (x.power < 0.35) return; const c = this.drive.cars.find((v) => v.sim === x.car); if (!c) return;
+    const me = this.drive.me, d = this.damage;
+    // A landing on the wheels costs nothing on the open road: nobody should pay for a good jump.
+    const landing = this.drive.sim.level > 0 && x.car === me.sim && Math.abs(x.from[1]) > 0.7 && x.power < 6 && 1 - 2 * (me.sim.body.rotation[0] ** 2 + me.sim.body.rotation[2] ** 2) > 0.5; if (!landing) { if (x.car === me.sim) this.blow = Math.max(this.blow, x.power); d.hit(x as never, this.time); } if (x.power < 0.35) return; const c = this.drive.cars.find((v) => v.sim === x.car); if (!c) return;
     const p = new THREE.Vector3(x.at[0], x.at[1], x.at[2] + 0).applyQuaternion(c.model.root.quaternion).add(c.model.root.position), v = c.sim.body.velocity;
     if (this.time - this.hits > 0.07) { this.hits = this.time; const far = p.distanceTo(this.drive.camera.camera.position); sound.play("thud", Math.min(1, x.power * 0.28) / (1 + far * 0.05)); const n = Math.min(9, 2 + x.power * 2); for (let k = 0; k < n * this.drive.effects.amount; k++) this.drive.effects.puff(p.x, p.y, p.z, v[0] * 0.5 + (Math.random() - 0.5) * 5, 1 + Math.random() * 2.5, v[2] * 0.5 + (Math.random() - 0.5) * 5, 0.045, 0.35 + Math.random() * 0.3, 4, 1); if (x.power > 1.4) this.drive.effects.puff(p.x, p.y, p.z, 0, 0.6, 0, 0.5, 0.9, 1, 0.3); }
     if (c === me && me.skin && !calm()) { me.model.root.updateMatrixWorld(true); me.skin.stroke("sand", p, p, new THREE.Vector3(-x.from[0], 0.3, -x.from[2]).applyQuaternion(me.model.root.quaternion).normalize(), 0.1 + Math.min(0.22, x.power * 0.05), Math.min(0.9, 0.35 + x.power * 0.15), 0.8); }
   }
-  private reset() { if (this.ended) return; this.mode.reset(); this.damage.harm.km += 0; this.hud.hush(); }
+  private reset() { if (this.ended || this.rewind?.running) return; this.chain?.drop(); this.mode.reset(); this.damage.harm.km += 0; this.hud.hush(); }
   private nextCamera() { this.drive.camera.next(); this.drive.me.model.root.visible = true; this.store.keep({ camera: this.drive.camera.view }); }
   private key = (e: KeyboardEvent) => { if ((e.code === "Enter" || e.code === "NumpadEnter") && !sheetOpen()) { const b = this.hud.ask.querySelector("button"); if (b) { e.preventDefault(); b.click(); } } };
   private prop<T extends THREE.Object3D>(o: T): T { this.props.push(o); this.world.scene.add(o); return o; }
@@ -298,12 +347,13 @@ export class Trip {
   private goal: P | null = null;
   setWay(to: P | null) { this.goal = to; this.way = to ? route(this.land, [this.drive.me.position.x || this.drive.me.sim.body.position[0], this.drive.me.position.z || this.drive.me.sim.body.position[2]], to) : null; }
   private places(): (Mark & { name?: string })[] {
-    const st = this.store.state, p = this.drive.me; return [{ x: 0, z: -520, kind: "home", name: "Quay Road Motors" }, ...RIVALS.filter((r) => st.rep >= r.rep).map((r) => ({ x: r.spot[0], z: r.spot[1], kind: "rival" as const, colour: r.colour, name: r.short })), ...HIDEOUTS.filter((x) => !st.spots.includes(x.id)).map((x) => ({ x: x.at[0], z: x.at[1], kind: "find" as const, name: x.name })), ...(this.goal ? [{ x: this.goal[0], z: this.goal[1], kind: "goal" as const }] : []), { x: p.position.x, z: p.position.z, heading: headingOf(p.sim.body), kind: "me" as const }];
+    const st = this.store.state, p = this.drive.me; return [...(this.feats?.marks(0, 0, 9999) ?? []), { x: 0, z: -520, kind: "home", name: "Quay Road Motors" }, ...RIVALS.filter((r) => st.rep >= r.rep).map((r) => ({ x: r.spot[0], z: r.spot[1], kind: "rival" as const, colour: r.colour, name: r.short })), ...HIDEOUTS.filter((x) => !st.spots.includes(x.id)).map((x) => ({ x: x.at[0], z: x.at[1], kind: "find" as const, name: x.name })), ...(this.goal ? [{ x: this.goal[0], z: this.goal[1], kind: "goal" as const }] : []), { x: p.position.x, z: p.position.z, heading: headingOf(p.sim.body), kind: "me" as const }];
   }
-  private map() { sound.play("paper"); mapSheet(this.land, () => this.places(), this.way, (p) => { if (this.plan.kind !== "free") return; if (this.flag) this.flag.removeFromParent(); this.flag = null; this.setWay(p); if (p) this.flag = this.prop(beacon(this.land, p[0], p[1])); }); }
+  private map() { sound.play("paper"); mapSheet(this.land, () => this.places(), this.way, (p) => { if (this.plan.kind !== "free") return; if (this.flag) this.flag.removeFromParent(); this.flag = null; this.setWay(p); if (p) this.flag = this.prop(beacon(this.land, p[0], p[1])); }, () => (this.plan.kind === "free" ? h("button", { class: "tape", onclick: () => this.list() }, `Stars and talents, ${starsOf(this.store.state)} so far`) : null)); }
+  private list() { featSheet(this.store, this.plan.kind === "free" ? (f: Feat) => { topSheet()?.close(); this.flag?.removeFromParent(); this.setWay(f.at); this.flag = this.prop(beacon(this.land, ...f.at)); this.hud.call(f.name, `${KIND[f.kind]}. One star at ${f.stars[0]} ${UNIT[f.kind]}`, 3); } : undefined); }
   private pause() {
     if (topSheet()) return; sound.play("paper"); const k = this.store.settings.keys, key = (a: keyof typeof KEYS) => (k[a] ?? KEYS[a]).map(keyName).join(" or "), free = this.plan.kind === "free" || this.plan.kind === "test";
-    const s = sheet(this.friends ? "The others drive on" : "Engine off", (b) => add(b, h("div", { class: "row" }, h("button", { class: "enamel", onclick: () => s.close() }, "Drive on"), h("button", { class: "tape", onclick: () => settingsSheet(this.store, (x) => this.changed(x)) }, "Settings"), h("button", { class: "tape", onclick: () => { s.close(); this.giveUp(); } }, free ? "Go home" : this.plan.kind === "duel" || (this.plan.kind === "room" && this.line?.view?.race?.bet) ? "Give up. The stake is gone" : "Give up")), this.drive.input.device === "touch" ? h("p", { class: "hand" }, "Left thumb on the wheel, right thumb on the pedals. The round arrow puts the car back on the road.") : h("table", { style: "max-width:460px;margin-top:16px" }, ([["throttle", "Gas"], ["brake", "Brake, then reverse"], ["left", "Left"], ["right", "Right"], ["handbrake", "Handbrake"], ["up", "Gear up"], ["down", "Gear down"], ["camera", "Camera"], ["reset", "Back on the road"], ["lights", "Lamps"], ["map", "Map"]] as const).map(([a, n]) => line(n, key(a))))));
+    const s = sheet(this.friends ? "The others drive on" : "Engine off", (b) => add(b, h("div", { class: "row" }, h("button", { class: "enamel", onclick: () => s.close() }, "Drive on"), h("button", { class: "tape", onclick: () => settingsSheet(this.store, (x) => this.changed(x)) }, "Settings"), this.chain && h("button", { class: "tape", onclick: () => this.list() }, "Stars and talents"), h("button", { class: "tape", onclick: () => { s.close(); this.giveUp(); } }, free ? "Go home" : this.plan.kind === "duel" || (this.plan.kind === "room" && this.line?.view?.race?.bet) ? "Give up. The stake is gone" : "Give up")), this.drive.input.device === "touch" ? h("p", { class: "hand" }, "Left thumb on the wheel, right thumb on the pedals. The round arrow puts the car back on the road.") : h("table", { style: "max-width:460px;margin-top:16px" }, ([["throttle", "Gas"], ["brake", "Brake, then reverse"], ["left", "Left"], ["right", "Right"], ["handbrake", "Handbrake"], ["up", "Gear up"], ["down", "Gear down"], ["camera", "Camera"], ["reset", "Back on the road"], ["rewind", "Turn back time"], ["lights", "Lamps"], ["map", "Map"]] as const).map(([a, n]) => line(n, key(a))))));
   }
   /** Set by the page, so that sound and picture follow the settings sheet. */
   onchange: (k: keyof Settings) => void = () => undefined;
@@ -313,6 +363,7 @@ export class Trip {
   }
   frame(dt: number) {
     const d = this.drive, inp = d.input, me = d.me, was = d.paused || d.auto, shut = sheetOpen(), live = !!this.friends && (this.plan.kind === "room" || this.friends.list.size > 0); d.paused = shut && !live; if (shut && live) d.auto = this.handsOff = true; else if (this.handsOff) d.auto = this.handsOff = false; if (this.handsOff) Object.assign(me.sim.input, REST, { brake: me.sim.car.gear > 0 && Math.hypot(...me.sim.body.velocity) > 0.5 ? 0.35 : 0, handbrake: 1 }); if (was && !shut) inp.clear(); if (document.hidden) return; this.time += d.paused ? 0 : dt;
+    if (this.rewind) { if (inp.hit("rewind") && !shut) this.turnBack(); if (this.rewind.running) { if (!shut && this.rewind.frame(Math.min(dt, 0.1), inp.rewinding)) this.turned(); } else if (!d.paused && !(this.mode instanceof LapRace && this.mode.phase !== "race")) this.rewind.note(Math.min(dt, 0.1)); }
     this.friends?.frame(dt, inp.down("horn") && !shut); d.frame(dt); this.towed?.update();
     if (!shut) {
       if (inp.hit("camera")) this.nextCamera(); if (inp.hit("reset")) this.reset(); if (inp.hit("lights")) { this.lampsOn = this.lampsOn > 0.05 ? 0 : 1; } if (inp.hit("horn")) { const b = this.hud.ask.querySelector("button"); if (b && inp.device === "pad") b.click(); else sound.play("horn"); } if (inp.hit("map")) this.map(); if (inp.hit("pause")) this.pause(); d.camera.back = inp.down("look");
@@ -323,10 +374,16 @@ export class Trip {
       if (this.goal && this.plan.kind !== "race" && this.plan.kind !== "room") this.steerWay(dt);
     }
     d.lights += (this.lampsOn - d.lights) * Math.min(1, dt * 5);
-    this.mode.frame(d.paused ? 0 : dt); this.hud.update(d, dt, this.marks()); this.ears.update(this.rain.amount);
+    this.mode.frame(d.paused || d.frozen ? 0 : dt); this.hud.update(d, dt, this.marks()); if (this.chain && !this.ended) { this.hud.chain(this.chain); this.stretch(); } this.ears.update(this.rain.amount);
     this.rain.update(d.camera.camera.position, me.sim.body.velocity, d.paused ? 0 : dt);
     for (const q of this.props) (q.userData.wave as ((t: number) => void) | undefined)?.(this.time);
     const v = Math.hypot(...me.sim.body.velocity), s = this.store.settings, u = this.stage.grade.uniforms; u.speed.value = s.calm || d.paused ? 0 : s.blur * 0.11 * Math.max(0, Math.min(1, (v - 12) / 38)); u.fade.value += (1 - u.fade.value) * Math.min(1, dt * 4);
+  }
+  /** The bar at the bottom while a drift bend or a fast stretch is running. */
+  private gauged = false;
+  private stretch() {
+    const a = this.feats?.watch.now; if (!a) { if (this.gauged) { this.gauged = false; this.hud.meter.hidden = true; } return; } this.gauged = true; const f = a.s.feat, p = this.drive.me.position; let k = 0, d = Infinity; for (let i = 0; i < a.s.x.length; i++) { const e = (a.s.x[i] - p.x) ** 2 + (a.s.z[i] - p.z) ** 2; if (e < d) { d = e; k = i; } }
+    const part = (a.way > 0 ? k : a.s.x.length - 1 - k) / (a.s.x.length - 1), v = f.kind === "drift" ? a.points : a.time > 0.8 ? ((part * a.s.length) / a.time) * 3.6 : 0, got = starsFor(f, v), goal = f.stars[Math.min(2, got)]; this.hud.gauge(`${Math.round(v).toLocaleString("en-GB")} ${f.kind === "drift" ? "" : "km/h"} ${"★".repeat(got)}${got < 3 ? ` / ${goal.toLocaleString("en-GB")}` : ""}`, part);
   }
   private marks(): Mark[] { const m = this.mode.marks(); if (this.goal && this.plan.kind === "free") m.push({ x: this.goal[0], z: this.goal[1], kind: "goal" }); this.hud.mini.way = this.way; return m; }
   private wayT = 0;
@@ -336,7 +393,7 @@ export class Trip {
     let k = 0, d = Infinity; for (let i = 0; i < Math.min(14, w.length); i++) { const e = Math.hypot(w[i][0] - p.x, w[i][1] - p.z); if (e < d) { d = e; k = i; } } if (k > 0) w.splice(0, k); this.wayT += dt; if (d > 45 && this.wayT > 1.5) { this.wayT = 0; this.setWay(this.goal); }
   }
   dispose() {
-    removeEventListener("keydown", this.key); this.deaf(); this.friends?.dispose(); this.ears.quiet(); this.mode.dispose(); this.towed?.dispose(this.world.scene); for (const p of this.props) p.removeFromParent(); this.world.scene.remove(this.rain.mesh); this.hud.root.remove(); this.drive.input.touch.active = false; this.drive.input.clear(); this.stage.grade.uniforms.speed.value = 0; this.drive.dispose();
+    removeEventListener("keydown", this.key); this.deaf(); this.friends?.dispose(); this.ears.quiet(); this.feats?.dispose(); this.mode.dispose(); this.towed?.dispose(this.world.scene); for (const p of this.props) p.removeFromParent(); this.world.scene.remove(this.rain.mesh); this.hud.root.remove(); this.drive.input.touch.active = false; this.drive.input.clear(); this.stage.grade.uniforms.speed.value = 0; this.drive.dispose();
   }
 }
 

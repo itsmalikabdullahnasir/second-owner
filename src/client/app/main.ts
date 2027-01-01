@@ -11,7 +11,8 @@ import { auctionSheet, jobSheet, peopleSheet, raceSheet, uncleSheet } from "../u
 import { settingsSheet } from "../ui/settings.ts";
 import { $, closeAll, sheet, h, note, padMenus, pounds, sheetOpen, stamp } from "../ui/dom.ts";
 import { icon } from "../ui/icons.ts";
-import { ceiling, COST, has, HIDEOUTS, nextStep, room, STEP_NAMES, STEPS, todo, type News, type Step } from "../../shared/game/career.ts";
+import { featSheet } from "../ui/feats.ts";
+import { ceiling, freePoints, has, HIDEOUTS, nextStep, room, STEP_NAMES, stepCost, STEPS, todo, type News, type Step } from "../../shared/game/career.ts";
 import { blockers, nameOf, runs, type Coat } from "../../shared/game/cars.ts";
 import { eventOf, weatherAt } from "../../shared/game/events.ts";
 import { TALKS, type Rival } from "../../shared/game/story.ts";
@@ -126,7 +127,7 @@ function frameUi() {
     drawer = h("nav", { class: "drawer", "aria-label": "Tools" }, b("back", "Step back", () => stepBack()), STEPS.map((x) => { const left = todo(car, x), off = left < 3 || (["sand", "weld", "fill", "prime", "paint"].includes(x) && !car.apart && x !== nx); return b(x, STEP_NAMES[x], () => startWork(x), { on: x === nx, off: off && x !== nx && !(x === "paint" && car.apart) }); }), b("key", car.alive ? "Start it" : "The key", () => void turnKey(), { on: !nx && !car.alive, off: car.apart }), b("book", "Log book", () => book("work")));
   } else {
     const busy = s.people.length;
-    drawer = h("nav", { class: "drawer", "aria-label": "Garage" }, b("hammer", "Work", () => { if (car) approach(); else note("No car. The auction house and the yard have some."); }, { on: !!car && !!nextStep(car) }), b("book", "Log book", () => book("work"), { off: !car }), b("phone", "Customers", () => people(), { n: busy }), b("flag", "Races", () => races()), b("road", "Drive out", () => freeDrive()), b("truck", "Jobs", () => jobs()), b("shop", "Auction", () => auctions()), b("gear", "Business", () => shopSheet(store)), b("friends", "Letters", () => void letters(), { on: !!line.view }), b("bed", "Sleep", () => sleep()));
+    drawer = h("nav", { class: "drawer", "aria-label": "Garage" }, b("hammer", "Work", () => { if (car) approach(); else note("No car. The auction house and the yard have some."); }, { on: !!car && !!nextStep(car) }), b("book", "Log book", () => book("work"), { off: !car }), b("phone", "Customers", () => people(), { n: busy }), b("flag", "Races", () => races()), b("road", "Drive out", () => freeDrive()), b("star", "Stars", () => { sound.play("paper"); featSheet(store); }, { n: freePoints(s) || undefined }), b("truck", "Jobs", () => jobs()), b("shop", "Auction", () => auctions()), b("gear", "Business", () => shopSheet(store)), b("friends", "Letters", () => void letters(), { on: !!line.view }), b("bed", "Sleep", () => sleep()));
   }
   if (visiting) { drawer = h("nav", { class: "drawer", "aria-label": "A friend's garage" }, b("back", "Go home", () => { stepHome(); void letters(); }), garage.state.cars.map((c) => b("book", nameOf(c), () => { sound.play("paper"); void garage.choose(c.id); garage.around(4.4, 0.8, 1.5); sheet(nameOf(c), (x) => { x.append(logPages(c)); }); }))); drawer.querySelectorAll<HTMLElement>(".tool").forEach((x) => { x.style.width = "auto"; x.style.paddingInline = "14px"; }); ui.append(top, drawer); return; }
   const g = aim();
@@ -198,7 +199,7 @@ const sleep = () => { garage.walkTo([9.4, 1.6, -1.6], [11.3, 0.7, -1.9]); stage.
 
 async function startWork(x: Step, paint?: { colour: string; finish: Coat["finish"] }) {
   const c = store.car(garage.active); if (!c || where !== "garage") return;
-  const cost = COST[x] + (x === "paint" && (paint?.finish ?? c.coat.finish) === "metallic" ? 45 : 0);
+  const cost = stepCost(store.state, x) + (x === "paint" && (paint?.finish ?? c.coat.finish) === "metallic" ? 45 : 0);
   if (store.state.money < cost) { note(`The material costs ${cost}. Drive a job for somebody, that always pays.`, "bad"); return; }
   if (x === "paint" && !paint) { carBook(doings, c.id, "paint"); return; }
   if (x === "strip" && c.apart) return; if (x === "refit" && !c.apart) return;
