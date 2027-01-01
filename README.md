@@ -87,7 +87,7 @@ Bet only with people you know. It is game money, but it may be your favourite ca
 | Download until the first screen | 5 MB | 4.85 MB |
 | Download until the first drive | 25 MB | 11.0 MB |
 | Frame rate, 1080p, strong laptop (RTX) on mains | 60 | 144 in the garage |
-| Frame rate, 1080p, built-in Iris Xe chip, on mains, automatic quality | 60 | 61 in the garage, 86 in a race with five cars (the version before the new town: 73 on the same day) |
+| Frame rate, 1080p, built-in Iris Xe chip, on mains, automatic quality | 60 | 61 in the garage, 86 in a race with five cars (the version before the new town: 73 at the same hour); 56 to 59 after the laptop had worked hard for hours and was hot |
 | The same with the processor slowed to a quarter | – | 56 in a race (before: 51 to 52) |
 | On battery in a "Silent" power plan, before the races were made lighter | – | 40 in the garage, 26 in a race; not measured again since |
 
