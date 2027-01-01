@@ -4,7 +4,7 @@ import { SIZE } from "../../shared/world/layout.ts";
 import type { GroundPoint } from "../../shared/vehicle.ts";
 
 const CHUNK = 64; // cells
-export interface Weather { wet: { value: number }; time: { value: number }; night: { value: number } }
+export interface Weather { wet: { value: number }; time: { value: number }; night: { value: number }; /** Daylight that comes back from the ground, for walls. */ bounce: { value: number } }
 
 /** What the GPU knows about the land: height; slope, distance to the road and puddles; surface. Pure data, made in a worker. */
 export function landTextures(land: Land) {
