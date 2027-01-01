@@ -127,6 +127,7 @@ export class Drive {
     this.lightUp();
     this.camera.update(this.me, dt, this.clear, (x, z) => heightAt(this.world.built.land, x, z));
     this.world.far = EASE[this.stage.ease].far;
+    this.world.walkers.update(this.camera.camera, this.paused || this.frozen ? 0 : dt, this.sim.cars, (this.stage.quality.level === "low" ? 75 : 130) * this.world.far);
     this.world.update(this.camera.camera, this.me.position, dt);
     this.stage.renderer.shadowMap.autoUpdate = true;
     this.stage.grade.uniforms.exposure.value = this.world.sky.exposure;

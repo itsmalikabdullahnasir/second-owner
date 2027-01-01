@@ -50,5 +50,6 @@ export async function setWeather(w: WorldView, s: Sky, hour: number): Promise<nu
   if (s.night && s.sky !== "clear") p = { ...PLANS.dark, fog: s.sky === "fog" ? 0.017 : s.sky === "dust" ? 0.009 : 0.0034, fogColour: s.sky === "dust" ? 0x1f1810 : s.sky === "fog" ? 0x1a2229 : 0x0f151d };
   await w.setSky(p);
   w.weather.wet.value = s.wet; w.weather.night.value = s.night ? 1 : dusk ? 0.55 : s.sky === "fog" || s.sky === "rain" ? 0.25 : 0;
+  w.walkers.out = (s.night ? 0.35 : 1) * (s.sky === "rain" ? 0.4 : s.sky === "fog" || s.sky === "dust" ? 0.6 : 1);
   return s.night ? 1 : dusk ? 0.7 : s.sky === "fog" ? 0.7 : s.sky === "rain" || s.sky === "dust" ? 0.45 : 0;
 }

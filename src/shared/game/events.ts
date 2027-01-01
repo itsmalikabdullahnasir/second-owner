@@ -41,7 +41,7 @@ export const LIMIT: Record<Letter, number> = { D: 184, C: 244, B: 324, A: 9999 }
 
 const NAMES = ["Hob Fenn", "Greta Lunt", "Wilf Garrow", "Una Keel", "Sten Orme", "Mabel Pike", "Jory Whelk", "Ines Salter", "Kit Rudd", "Viggo Hale", "Petra Quist", "Osric Dray", "Bea Marsh", "Amir Cobb"];
 /** From cars that have just entered a class up to cars that will soon leave it. A Kestrel is over the limit of class B even when it is standard. */
-const FIELD: Record<Letter, { bodies: BodyId[]; strong: BodyId; tune: [number, number] }> = { D: { bodies: ["minnow", "minnow", "drover"], strong: "minnow", tune: [0.0, 0.25] }, C: { bodies: ["minnow", "minnow", "corrin", "drover"], strong: "corrin", tune: [0.06, 0.5] }, B: { bodies: ["corrin", "corrin", "minnow", "corrin"], strong: "corrin", tune: [0.2, 0.85] }, A: { bodies: ["kestrel", "kestrel", "corrin"], strong: "kestrel", tune: [0.1, 0.8] } };
+const FIELD: Record<Letter, { bodies: BodyId[]; strong: BodyId; tune: [number, number] }> = { D: { bodies: ["minnow", "minnow", "drover"], strong: "minnow", tune: [0.0, 0.25] }, C: { bodies: ["minnow", "minnow", "corrin", "drover"], strong: "corrin", tune: [0.06, 0.5] }, B: { bodies: ["corrin", "stoat", "minnow", "corrin", "brawler"], strong: "corrin", tune: [0.2, 0.85] }, A: { bodies: ["kestrel", "brawler", "corrin", "kestrel", "stoat"], strong: "rook", tune: [0.1, 0.8] } };
 /** Who stands on the grid today. */
 export function fieldOf(e: EventPlan, day: number): Opponent[] {
   const d = new Dice(hash("field", e.id, day)), names = d.shuffle(NAMES), f = FIELD[e.grade];

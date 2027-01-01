@@ -10,6 +10,7 @@ import { geometryOf, kitMaterial } from "./kit.ts";
 import { signMaterial } from "./signs.ts";
 import { MOORINGS, type Lamp } from "./town.ts";
 import { treeMeshes } from "./trees.ts";
+import { Walkers } from "./walkers.ts";
 import type { Built } from "./world.worker.ts";
 
 let built: Promise<Built> | null = null;
@@ -64,6 +65,7 @@ export class WorldView {
   private sunAt = new THREE.Vector3(0, 1, 0);
   private trees!: ReturnType<typeof treeMeshes>;
   sky!: SkyPlan;
+  walkers!: Walkers;
 
   static async load(quality: Quality): Promise<WorldView> {
     const v = new WorldView();
@@ -94,6 +96,7 @@ export class WorldView {
     leaves.anisotropy = quality.anisotropy;
     v.trees = treeMeshes(b.town.trees, leaves);
     v.scene.add(v.trees.group);
+    v.walkers = new Walkers(b.land, b.town, { low: 26, medium: 54, high: 80 }[quality.level], quality.level !== "low"); v.scene.add(v.walkers.mesh);
     v.scene.add(sea(v.weather));
     v.sun.castShadow = true;
     v.sun.shadow.mapSize.setScalar(quality.shadow);
