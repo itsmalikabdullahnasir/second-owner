@@ -25,7 +25,7 @@ export const PLANS: Record<string, SkyPlan> = {
   dusk: { ...base, background: 0.3, file: "dusk", sun: at(0.62, 0.43), colour: 0xffb478, power: 4.6, ambient: 2.7, fog: 0.0008, fogColour: 0xa98d86, exposure: 1.35, warm: 0.62 },
   rain: { ...base, background: 0.34, file: "overcast", sun: [0.8, 0.5, 0.45], colour: 0xdfe8ee, power: 0.45, ambient: 0.72, fog: 0.0036, fogColour: 0x59646c, exposure: 1.3, warm: 0.1 },
   fog: { ...base, flat: true, file: "overcast", sun: [0.8, 0.5, 0.45], colour: 0xe6edf2, power: 0.4, ambient: 1.5, fog: 0.017, fogColour: 0xb4bdc1, exposure: 1.25, warm: 0.2 },
-  dust: { ...base, flat: true, file: "overcast", sun: [0.6, 0.6, 0.45], colour: 0xffd49a, power: 2.2, ambient: 1.05, fog: 0.0105, fogColour: 0xb7a37e, exposure: 1.2, warm: 0.75 },
+  dust: { ...base, flat: true, file: "overcast", sun: [0.6, 0.6, 0.45], colour: 0xffd49a, power: 2.2, ambient: 1.35, fog: 0.0078, fogColour: 0xe6d9bd, exposure: 1.3, warm: 0.5 },
   dark: { ...base, flat: true, file: "overcast", sun: at(0.30, 0.27), colour: 0x9fb4d8, power: 0.55, ambient: 0.13, fog: 0.0034, fogColour: 0x0f151d, exposure: 1.7, warm: 0.2 },
 };
 
