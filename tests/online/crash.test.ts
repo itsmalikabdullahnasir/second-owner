@@ -3,7 +3,7 @@ import { NOTHING } from "../../src/shared/online/deal.ts";
 import { wait } from "../friend.ts";
 import { gold, look, plates, SITE, Site } from "./site.ts";
 
-const site = new Site(8805), { pair } = site;
+const site = new Site(18805), { pair } = site;
 beforeAll(() => site.open(), 60000);
 afterAll(() => site.close(), 30000);
 

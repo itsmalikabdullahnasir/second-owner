@@ -3,7 +3,7 @@ import { worth } from "../../src/shared/game/cars.ts";
 import { wait } from "../friend.ts";
 import { gold, look, Site } from "./site.ts";
 
-const site = new Site(8804), { pair } = site;
+const site = new Site(18804), { pair } = site;
 beforeAll(() => site.open(), 60000);
 afterAll(() => site.close(), 30000);
 

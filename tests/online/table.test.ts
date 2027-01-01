@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Friend, wait } from "../friend.ts";
 import { gold, look, plates, Site } from "./site.ts";
 
-const site = new Site(8802), { base, pair, person } = site;
+const site = new Site(18802), { base, pair, person } = site;
 beforeAll(() => site.open(), 60000);
 afterAll(() => site.close(), 30000);
 

@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { rmSync } from "node:fs";
+import { free } from "../../art/tools/port.mjs";
 import { Friend, wait } from "../friend.ts";
 
 /** Everything here runs against a real server: a local one, or the public one with SITE=https://… */
@@ -7,9 +8,10 @@ export const SITE = process.env.SITE;
 /** One server of its own for every test file, so that the files can run side by side. */
 export class Site {
   base: string; all: Friend[] = []; private server: ChildProcess | null = null; private port: number;
-  constructor(port: number) { this.port = port; this.base = SITE ?? `http://localhost:${port}`; }
+  constructor(port: number) { this.port = port; this.base = SITE ?? `http://127.0.0.1:${port}`; }
   async open() { if (!SITE) { rmSync(`.wrangler/test-${this.port}`, { recursive: true, force: true }); await this.start(); } }
   async start() {
+    await free(this.port); await free(this.port + 100);
     this.server = spawn(process.execPath, ["node_modules/wrangler/bin/wrangler.js", "dev", "--port", String(this.port), "--inspector-port", String(this.port + 100), "--persist-to", `.wrangler/test-${this.port}`, "--var", "SEAT_MS:3000", "--log-level", "error"], { stdio: ["ignore", "ignore", "inherit"] });
     for (let k = 0; k < 150; k++) { try { if ((await fetch(`${this.base}/api/health`)).ok) return; } catch { /* not yet */ } await wait(300); } throw new Error("The server did not start.");
   }
