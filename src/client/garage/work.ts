@@ -54,7 +54,7 @@ export class Work {
       wash: { brush: "wash", radius: own("washer") ? 0.42 : 0.3, rate: own("washer") ? 14 : 9, tool: own("washer") ? "lance" : "hose", sound: "wash", away: 0 },
       sand: { brush: "sand", radius: own("grinder") ? 0.26 : 0.18, rate: own("grinder") ? 15 : 9, tool: own("grinder") ? "grinder" : "block", sound: own("grinder") ? "grind" : "sand", away: 0 },
       prime: { brush: "prime", radius: gun ? 0.32 : 0.25, rate: gun ? 10 : 7.5, tool: gun ? "gun" : "primer", sound: "spray", away: 0.02 },
-      paint: { brush: "paint", radius: gun ? 0.42 : 0.32, rate: gun ? 9 : 7, tool: gun ? "gun" : "can", sound: "spray", away: 0.02 },
+      paint: { brush: "paint", radius: gun ? 0.46 : 0.38, rate: gun ? 13 : 10, tool: gun ? "gun" : "can", sound: "spray", away: 0.02 },
       polish: { brush: "polish", radius: own("buffer") ? 0.4 : 0.3, rate: own("buffer") ? 12 : 8, tool: own("buffer") ? "buffer" : "cloth", sound: own("buffer") ? "polish" : "sand", away: 0 },
     };
     this.rub = rubs[step] ?? null;
@@ -126,7 +126,7 @@ export class Work {
         const from = this.auto?.at ?? null, w = new THREE.Vector3(); let best = Infinity, pick = open[0];
         for (const p of open) { w.copy(p.at).applyMatrix4(p.mesh.matrixWorld); const d = from ? w.distanceTo(from) : -w.y; if (d < best) { best = d; pick = p; } }
         const goal = pick.at.clone().applyMatrix4(pick.mesh.matrixWorld), gn = pick.normal.clone().transformDirection(pick.mesh.matrixWorld);
-        if (!this.auto) this.auto = { at: goal, normal: gn }; else { const step = Math.min(1, (dt * 2.8) / Math.max(0.001, this.auto.at.distanceTo(goal))); this.auto.at.lerp(goal, step); if (step >= 1 || this.auto.normal.dot(gn) < 0) this.auto.normal.copy(gn); else this.auto.normal.lerp(gn, Math.min(1, dt * 8)).normalize(); }
+        if (!this.auto) this.auto = { at: goal, normal: gn }; else { const step = Math.min(1, (dt * (r.brush === "paint" ? 3.5 : 2.8)) / Math.max(0.001, this.auto.at.distanceTo(goal))); this.auto.at.lerp(goal, step); if (step >= 1 || this.auto.normal.dot(gn) < 0) this.auto.normal.copy(gn); else this.auto.normal.lerp(gn, Math.min(1, dt * 8)).normalize(); }
         if (C.orbit) { const want = Math.atan2(this.auto.at.x - C.orbit.at.x + this.auto.normal.x * 0.8, this.auto.at.z - C.orbit.at.z + this.auto.normal.z * 0.8), d = want - C.orbit.a; C.orbit.a += (d - Math.PI * 2 * Math.round(d / (Math.PI * 2))) * Math.min(1, dt * 1.1); }
       }
       if (this.auto) { at = this.auto.at; n = this.auto.normal; }

@@ -78,7 +78,7 @@ export function carBook(go: Doings, id: string, tab: Tab = "work", onclose?: () 
   }
 
   function paintTab(body: HTMLElement, c: Car) {
-    draft ??= structuredClone(c.coat); plate ||= c.plate; const d = draft, st = store.state, show = () => { go.preview(d); s.draw(); };
+    if (!draft) { draft = structuredClone(c.coat); if (c.apart && !c.alive && draft.colour === c.coat.colour) { draft.colour = COLOURS[0][1]; go.preview(draft); } } plate ||= c.plate; const d = draft, st = store.state, show = () => { go.preview(d); s.draw(); };
     const pick = (now: string, set: (v: string) => void, name: string) => h("div", { class: "row", style: "gap:8px" }, COLOURS.map((x) => x[1]).map((v) => h("button", { class: `swatch ${v === now ? "on" : ""}`, style: `background:${v}`, "aria-label": `${name}: ${colourName(v)}`, title: colourName(v), "aria-pressed": String(v === now), onclick: () => { set(v); show(); } })), h("label", { class: "row", style: "gap:6px" }, "Mix your own", h("input", { type: "color", value: now, onchange: (e: Event) => { set((e.target as HTMLInputElement).value); show(); } })));
     const dress = () => { if (act({ t: "dress", car: id, coat: { stripe: d.stripe, stripeColour: d.stripeColour, rim: d.rim, stickers: d.stickers, name: d.name }, plate }, "tape")) { draft = null; plate = store.car(id)!.plate; go.preview(null); s.draw(); } };
     const kept: Coat[] = JSON.parse(localStorage.getItem("second-owner/designs") ?? "[]");
