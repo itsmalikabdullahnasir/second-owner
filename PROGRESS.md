@@ -19,7 +19,7 @@ A new session continues from the first open line. Rules that always apply: commi
 - The star limits of the drift bends were worked out from length and angle; nobody has slid through them for three stars yet
 - The lighter steps for slow processors are tested with a made-up clock and a slowed browser, not on a laptop in a silent battery plan
 - Real phones and real gamepads were never in the test, only their signals in a browser
-- No person has played the story through. A robot has (`art/tools/story.mjs`, 1 January 2027): 27 game days, all five pages, the last race, about 6 hours of playing time, no errors. It presses most buttons, but some shopping it does by calling the game directly, and it skips nothing and enjoys nothing
+- No person has played the story through. A robot has (`art/tools/story.mjs`, 1 January 2027): 27 game days, all five pages, the last race, about 6 hours of playing time, no errors. It presses most buttons, but some shopping it does by calling the game directly, and it skips nothing and enjoys nothing. After phase 10 it played 10 days again, to page three of five, without errors; not to the end
 
 ## Running it here
 - `npm run dev` for the pages (5180 with `--port 5180`), `npm run server` for the rooms (port 18780)
