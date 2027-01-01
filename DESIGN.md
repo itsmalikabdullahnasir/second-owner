@@ -6,6 +6,8 @@
 ## The world
 Harbour town of **Saltmarrow**, some time around 1994. Rain, gulls, sodium lamps, tin roofs. The garage is **Quay Road Motors**, left to you by your uncle Tobias Wren.
 
+**The town** is bright so that a grey day has something to hold on to: tarred black net lofts and painted fronts in sea blue, ochre, brick red and green, white window frames, flower boxes, striped market stalls, strings of flags. Shop signs carry only invented names and are painted by the page itself. Landmarks to steer by: the church, the lighthouse, the ship at the quay. At night the lamps and some windows are lit. Small things are only drawn near the car (DECISIONS 25).
+
 ## Cars (all invented)
 | Body | Maker and name | Years | Character |
 |---|---|---|---|
