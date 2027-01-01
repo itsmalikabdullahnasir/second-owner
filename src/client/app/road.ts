@@ -35,6 +35,8 @@ import type { Settings, Store } from "./store.ts";
 
 export type Plan = { kind: "free"; car: string; at?: [number, number, number] } | { kind: "test"; car: string } | { kind: "race"; event: EventPlan; car: string } | { kind: "duel"; rival: Rival; car: string; stake: "money" | "car" } | { kind: "job"; id: string } | { kind: "finale" };
 export interface Done { news: News[]; next?: Plan }
+/** Remembers a running duel, so that closing the page is not a way out of a lost bet. */
+export const DUEL = "second-owner/duel";
 export class Refused extends Error { refused = true; }
 
 let world: WorldView | null = null, coming: Promise<WorldView> | null = null, input: Input | null = null;
@@ -106,6 +108,7 @@ export class Trip {
       const e = p.event, o = fieldOf(e, s.day)[0], v = await this.other(o, e.grade); this.mode = new Drag(this, pathTrack(this.land, "strip", "The strip", [DRAG.from, DRAG.to], 9, false), v, o.name, o.nature, (r) => this.raceOver(e, r.won ? 1 : 2, r.time, 0, () => h("table", null, line("You", r.time ? `${r.time.toFixed(2)} s` : "too early"), line(r.otherName, `${r.other.toFixed(2)} s`), r.time ? line("You saw green after", `${r.reaction.toFixed(2)} s`) : null, r.time ? line("At the line", this.speed(r.speed)) : null), r.won));
     } else if (p.kind === "duel" || p.kind === "finale") {
       const r = p.kind === "duel" ? p.rival : RIVALS.find((x) => x.id === "silas")!, laps = p.kind === "duel" ? r.laps : 1;
+      if (p.kind === "duel") localStorage.setItem(DUEL, JSON.stringify({ rival: r.id, car: p.car, stake: p.stake }));
       const race = new LapRace(this, buildTrack(this.land, p.kind === "duel" ? r.circuit : "tour"), laps, (x) => (p.kind === "duel" ? this.duelOver(r, p.stake, x.place === 1, x.time) : this.finaleOver(x.place === 1, x.time))); this.mode = race;
       race.join(await this.other({ name: r.name, body: r.body, nature: r.nature, tune: r.tune, colour: r.colour }, "A"), r.short, r.colour, 0, r.nature); race.join(this.drive.me, s.name, this.car!.coat.colour, 1);
     } else if (p.kind === "job") await this.startJob(job!);
@@ -183,7 +186,7 @@ export class Trip {
         if (phase === 1) { t += dt; if (!sprint && v >= 22.22) sprint = t; if (d > 255) { phase = 2; this.hud.call("Brake", "", 1.2); sound.play("bell"); } }
         if (phase === 2 && this.drive.me.sim.input.brake > 0.5) { phase = 3; v0 = v; from = [b.position[0], b.position[2]]; }
         if (phase === 3 && v < 0.6 && !over) { over = true; stop = (Math.hypot(b.position[0] - from[0], b.position[2] - from[1]) * 22.22 ** 2) / Math.max(25, v0 * v0); best[c.id] = { sprint, stop, f: now }; localStorage.setItem("second-owner/tests", JSON.stringify(best));
-          this.result("The test road", "NOTED", () => add(h("div", { class: "stack" }), h("p", { class: "hand" }, old ? sentence(old.f, now) : "The first numbers of this car. Change something, then come back."), h("table", null, h("tr", null, h("th", null, ""), old && h("th", null, "Last time"), h("th", null, "Today")), three("0 to 80 km/h", old?.sprint, sprint, (x) => (x ? `${x.toFixed(1)} s` : "not reached")), three("80 to 0, in metres", old?.stop, stop, (x) => `${x.toFixed(1)} m`), three("Holds on in bends", old?.f.corner, now.corner, (x) => `${x.toFixed(2)} g`), three("Weight", old?.f.mass, now.mass, (x) => `${Math.round(x)} kg`)), runGraph(old ? old.f.run : now.run, old ? now.run : null, "seconds", "km/h"), old && h("p", { class: "quiet" }, "Pencil is last time, ink is today.")), { kind: "test", car: c.id }, "Drive it again"); }
+          this.result("The test road", "NOTED", () => add(h("div", { class: "stack" }), h("p", { class: "hand" }, old ? sentence(old.f, now) : "The first numbers of this car. Change something, then come back."), h("table", null, h("tr", null, h("th", null, ""), old && h("th", null, "Last time"), h("th", null, "Today")), three("0 to 80 km/h", old?.sprint, sprint, (x) => (x ? `${x.toFixed(1)} s` : "not reached")), three("80 to 0, in metres", old?.stop, stop, (x) => `${x.toFixed(1)} m`), three("Holds on in bends", old?.f.corner, now.corner, (x) => `${x.toFixed(2)} g`), three("Weight", old?.f.mass, now.mass, (x) => `${Math.round(x)} kg`)), h("div", { style: "max-width:430px" }, runGraph(old ? old.f.run : now.run, old ? now.run : null, "seconds", "km/h")), old && h("p", { class: "quiet" }, "Pencil is last time, ink is today.")), { kind: "test", car: c.id }, "Drive it again"); }
         void side;
       },
       frame: () => this.hud.slip(`Test road<div class="pos"><b>${(sprint || t).toFixed(1)}</b> s</div>0 to 80 km/h${sprint ? " reached" : ""}`),
@@ -200,7 +203,7 @@ export class Trip {
     this.result(title, k === 0 ? "WON" : k < 3 && e.kind !== "drag" ? ["", "SECOND", "THIRD"][k] : "RAN", () => add(h("div", { class: "stack" }), more(), h("table", null, line("Prize", got ? `+${pounds(got)}` : "nothing"), line("Touched", this.damage.touches ? `${this.damage.touches} ${this.damage.touches === 1 ? "time" : "times"}` : e.field > 1 ? "nobody, 8% more" : "nobody"), this.helps ? line("Helpers off", `${this.helps}, ${this.helps * 4}% more`) : null)), again, `Again, ${pounds(e.fee)}`);
   }
   private duelOver(r: Rival, stake: "money" | "car", won: boolean, time: number) {
-    if (this.ended) return; const had = this.store.state.pages.includes(r.id), x = this.store.do({ t: "duel", rival: r.id, car: this.car!.id, stake, won, time, touches: this.damage.touches, harm: this.harm() }); if (x.ok) this.news.push(...x.news);
+    if (this.ended) return; localStorage.removeItem(DUEL); const had = this.store.state.pages.includes(r.id), x = this.store.do({ t: "duel", rival: r.id, car: this.car!.id, stake, won, time, touches: this.damage.touches, harm: this.harm() }); if (x.ok) this.news.push(...x.news);
     this.result(won ? `You beat ${r.short}` : `${r.short} was faster`, won ? "WON" : "LOST", () => add(h("div", { class: "stack" }), h("p", { class: "hand" }, `“${won ? r.won : r.lost}”`), won && !had ? h("div", { class: "slip" }, h("b", null, "A torn page"), h("p", { class: "hand" }, r.page)) : null));
   }
   private finaleOver(won: boolean, time: number) {
@@ -229,6 +232,7 @@ export class Trip {
     else this.home();
   }
   finished() { return this.promise; }
+  get racing() { return this.plan.kind === "race" || this.plan.kind === "duel" || this.plan.kind === "finale"; }
 
   // ---- while driving ----
   private hit(x: { car: CarView["sim"]; power: number; at: number[]; from: number[] }) {
@@ -250,7 +254,7 @@ export class Trip {
   private map() { sound.play("paper"); mapSheet(this.land, () => this.places(), this.way, (p) => { if (this.plan.kind !== "free") return; if (this.flag) this.flag.removeFromParent(); this.flag = null; this.setWay(p); if (p) this.flag = this.prop(beacon(this.land, p[0], p[1])); }); }
   private pause() {
     if (topSheet()) return; sound.play("paper"); const k = this.store.settings.keys, key = (a: keyof typeof KEYS) => (k[a] ?? KEYS[a]).map(keyName).join(" or "), free = this.plan.kind === "free" || this.plan.kind === "test";
-    const s = sheet("Engine off", (b) => add(b, h("div", { class: "row" }, h("button", { class: "enamel", onclick: () => s.close() }, "Drive on"), h("button", { class: "tape", onclick: () => settingsSheet(this.store, (x) => this.changed(x)) }, "Settings"), h("button", { class: "tape", onclick: () => { s.close(); this.giveUp(); } }, free ? "Go home" : this.plan.kind === "duel" ? "Give up. The stake is gone" : "Give up")), h("table", { style: "max-width:460px;margin-top:16px" }, ([["throttle", "Gas"], ["brake", "Brake, then reverse"], ["left", "Left"], ["right", "Right"], ["handbrake", "Handbrake"], ["up", "Gear up"], ["down", "Gear down"], ["camera", "Camera"], ["reset", "Back on the road"], ["lights", "Lamps"], ["map", "Map"]] as const).map(([a, n]) => line(n, key(a))))));
+    const s = sheet("Engine off", (b) => add(b, h("div", { class: "row" }, h("button", { class: "enamel", onclick: () => s.close() }, "Drive on"), h("button", { class: "tape", onclick: () => settingsSheet(this.store, (x) => this.changed(x)) }, "Settings"), h("button", { class: "tape", onclick: () => { s.close(); this.giveUp(); } }, free ? "Go home" : this.plan.kind === "duel" ? "Give up. The stake is gone" : "Give up")), this.drive.input.device === "touch" ? h("p", { class: "hand" }, "Left thumb on the wheel, right thumb on the pedals. The round arrow puts the car back on the road.") : h("table", { style: "max-width:460px;margin-top:16px" }, ([["throttle", "Gas"], ["brake", "Brake, then reverse"], ["left", "Left"], ["right", "Right"], ["handbrake", "Handbrake"], ["up", "Gear up"], ["down", "Gear down"], ["camera", "Camera"], ["reset", "Back on the road"], ["lights", "Lamps"], ["map", "Map"]] as const).map(([a, n]) => line(n, key(a))))));
   }
   /** Set by the page, so that sound and picture follow the settings sheet. */
   onchange: (k: keyof Settings) => void = () => undefined;

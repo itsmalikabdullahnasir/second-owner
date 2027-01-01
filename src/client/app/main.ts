@@ -40,6 +40,8 @@ sound.listen();
 async function begin() {
   // Whoever closes the page on the grid has left the race.
   if (store.state.entered) store.do({ t: "race", place: 99, time: 0, points: 0, touches: 0, helps: 0, harm: { dents: [], km: 0 } });
+  const duel = localStorage.getItem("second-owner/duel"); localStorage.removeItem("second-owner/duel");
+  if (duel) try { const d = JSON.parse(duel); store.do({ t: "duel", rival: d.rival, car: d.car, stake: d.stake, won: false, time: 0, touches: 1, harm: { dents: [], km: 0 } }); } catch { /* unreadable: forget it */ }
   load(0.1, "Looking for the key");
   try { stage = new Stage($<HTMLCanvasElement>("canvas#view") as unknown as HTMLCanvasElement, { ...QUALITY[guess()] }); }
   catch { what.textContent = "This browser can not show 3D pictures (WebGL2). Try a newer browser, or switch on graphics acceleration in its settings."; return; }
@@ -51,7 +53,7 @@ async function begin() {
   garage.onTap = tap; pins(); addEventListener("resize", () => { stage.resize(); });
   let last = performance.now(), frames = 0;
   const loop = (now: number) => {
-    requestAnimationFrame(loop);
+    requestAnimationFrame(loop); tunes();
     const ms = Math.max(0, now - last); last = now;
     if (where === "road" && trip) { pace.tick(ms); trip.frame(ms / 1000); if (sheetOpen()) padMenus(); return; }
     if (document.hidden) return;
@@ -63,6 +65,9 @@ async function begin() {
   title();
 }
 
+/** Calm at home, easy on the road, pushing in a race, and one layer more on the last lap. */
+function tunes() { const m = !store.settings.radio || where === "title" ? "off" : where !== "road" ? (trip || carrying ? "off" : "garage") : trip?.racing ? (trip.lastLap ? "last" : "race") : "drive"; if (m !== tuned) { tuned = m; sound.radio(m); } }
+let tuned = "", carrying = false;
 // ---- first page ----
 function title() {
   where = "title"; garage.tagsOn = false; garage.around(3.9, 0.62, 0.95);
@@ -188,9 +193,9 @@ async function turnKey() {
 
 /** Out through the gate, and back again with whatever happened. */
 async function out(plan: import("./road.ts").Plan | undefined) {
-  closeAll(); where = "work"; frameUi(); garage.hideTags(); stage.grade.uniforms.fade.value = 0.3;
+  closeAll(); hushTalk(); carrying = true; where = "work"; frameUi(); garage.hideTags(); stage.grade.uniforms.fade.value = 0.3;
   const wait = h("div", { class: "call on", style: "top:44%" }), say = (t: string) => { wait.textContent = t; };
-  const back = async () => { trip?.dispose(); trip = null; await garage.sync(store.state); where = "garage"; near = false; garage.tagsOn = true; garage.home(); frameUi(); sound.inside(0.22); };
+  const back = async () => { carrying = false; trip?.dispose(); trip = null; await garage.sync(store.state); where = "garage"; near = false; garage.tagsOn = true; garage.home(); frameUi(); sound.inside(0.22); };
   try {
     const { Trip } = await import("./road.ts");
     while (plan) {
@@ -206,7 +211,9 @@ async function out(plan: import("./road.ts").Plan | undefined) {
 }
 
 // ---- short talks ----
-let talking = false;
+let talking = false, talkBox: HTMLElement | null = null;
+/** Whoever walks away in the middle of a talk hears it again later. */
+function hushTalk() { talkBox?.remove(); talkBox = null; talking = false; }
 function talks() {
   if (talking || where !== "garage") return;
   const id = store.state.waiting[0]; if (!id) return;
@@ -214,7 +221,7 @@ function talks() {
   talking = true; let k = 0; const p = h("p", null, t.text[0]), next = () => { sound.play("paper"); if (++k < t.text.length) { p.textContent = t.text[k]; if (k === t.text.length - 1) b.textContent = "All right"; } else end(); };
   const end = () => { box.remove(); talking = false; store.do({ t: "heard", id }); if (id === "door") act({ t: "sleep" }); frameUi(); setTimeout(talks, 500); };
   const b = h("button", { class: "enamel small", onclick: next }, t.text.length > 1 ? "Go on" : "All right"), box = h("section", { class: "talk", role: "dialog", "aria-label": t.by }, h("b", null, t.by), p, h("div", { class: "row" }, h("button", { class: "tape", onclick: end }, "Skip"), h("span", { class: "grow" }), b));
-  ui.append(box); b.focus({ preventScroll: true });
+  talkBox = box; ui.append(box); b.focus({ preventScroll: true });
 }
 
 function set(k: keyof Settings) {
