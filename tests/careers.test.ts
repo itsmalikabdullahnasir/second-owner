@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { HABITS, live, wealth } from "./bots.ts";
 import { gradeOf, specOf, worth, type Car } from "../src/shared/game/cars.ts";
 import { apply, newCareer, nextStep, overhaulPrice, type Action } from "../src/shared/game/career.ts";
+import { EVENTS, fieldOf, LIMIT } from "../src/shared/game/events.ts";
+import { rivalCar } from "../src/shared/game/field.ts";
 import { Dice } from "../src/shared/game/random.ts";
 import { PARTS, SLOTS, STANDARD } from "../src/shared/parts.ts";
 import { BODIES } from "../src/shared/bodies.ts";
@@ -26,6 +28,16 @@ describe("the next step", () => {
         for (let n = 0; n < 40; n++) { s.money = 9000; const c = s.cars.find((x) => x.id === id)!, st = nextStep(c); if (!st) break; done.push(st); const r = apply(s, { t: "work", car: id, step: st, q: Math.min(1, care + d.between(-0.1, 0.1)) }); if (!r.ok) throw new Error(`${st}: ${r.why}`); s = r.state; if (n === 39) throw new Error(`seed ${k + 1}, care ${care}: ${done.slice(-12).join(" ")}`); }
         expect(s.cars.find((x) => x.id === id)!.apart).toBe(false); const r = apply(s, { t: "sleep" }); if (r.ok) s = r.state;
       }
+    }
+  });
+});
+
+describe("the grid", () => {
+  it("keeps to the class, and has somebody to beat and somebody to chase", () => {
+    for (const e of EVENTS.filter((x) => x.field)) for (let day = 1; day <= 40; day++) {
+      const all = fieldOf(e, day).map((o) => gradeOf(rivalCar(o, e.grade, day)).score); expect(all).toHaveLength(e.field);
+      for (const s of all) expect(s, `${e.id} day ${day}`).toBeLessThanOrEqual(LIMIT[e.grade]);
+      const low = { D: 0, C: LIMIT.D, B: LIMIT.C, A: LIMIT.B }[e.grade]; if (e.kind === "lap" && low) { expect(Math.min(...all), `${e.id} day ${day}: somebody to beat`).toBeLessThan(low * 1.2); expect(Math.max(...all), `${e.id} day ${day}: somebody to chase`).toBeGreaterThan(low * 1.1); }
     }
   });
 });

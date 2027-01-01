@@ -40,12 +40,13 @@ export const eventOf = (id: string) => EVENTS.find((e) => e.id === id);
 export const LIMIT: Record<Letter, number> = { D: 184, C: 244, B: 324, A: 9999 };
 
 const NAMES = ["Hob Fenn", "Greta Lunt", "Wilf Garrow", "Una Keel", "Sten Orme", "Mabel Pike", "Jory Whelk", "Ines Salter", "Kit Rudd", "Viggo Hale", "Petra Quist", "Osric Dray", "Bea Marsh", "Amir Cobb"];
-const FIELD: Record<Letter, { bodies: BodyId[]; tune: [number, number] }> = { D: { bodies: ["minnow", "minnow", "drover"], tune: [0.0, 0.25] }, C: { bodies: ["minnow", "corrin", "corrin", "drover"], tune: [0.2, 0.6] }, B: { bodies: ["corrin", "corrin", "kestrel", "minnow"], tune: [0.45, 0.9] }, A: { bodies: ["kestrel", "kestrel", "corrin"], tune: [0.6, 1] } };
+/** From cars that have just entered a class up to cars that will soon leave it. A Kestrel is over the limit of class B even when it is standard. */
+const FIELD: Record<Letter, { bodies: BodyId[]; strong: BodyId; tune: [number, number] }> = { D: { bodies: ["minnow", "minnow", "drover"], strong: "minnow", tune: [0.0, 0.25] }, C: { bodies: ["minnow", "minnow", "corrin", "drover"], strong: "corrin", tune: [0.06, 0.5] }, B: { bodies: ["corrin", "corrin", "minnow", "corrin"], strong: "corrin", tune: [0.2, 0.85] }, A: { bodies: ["kestrel", "kestrel", "corrin"], strong: "kestrel", tune: [0.1, 0.8] } };
 /** Who stands on the grid today. */
 export function fieldOf(e: EventPlan, day: number): Opponent[] {
   const d = new Dice(hash("field", e.id, day)), names = d.shuffle(NAMES), f = FIELD[e.grade];
   const natures = ["careful", "steady", "dirty", "nervous", "steady", "careful", "master"];
-  return Array.from({ length: e.field }, (_, k) => ({ name: names[k], body: d.pick(f.bodies), nature: e.grade === "D" ? natures[k % 4] : natures[(k + (day % 3)) % 7], tune: d.between(...f.tune), colour: d.pick(["#a3271f", "#2f5d8a", "#1f4a3a", "#d9c27a", "#c99b3f", "#e6dcc2", "#4b5358", "#86a9b8", "#b3541e", "#e0b021", "#1f6b6b"]) }));
+  return Array.from({ length: e.field }, (_, k) => { const seat = (k * (e.field % 5 ? 5 : 2) + day) % e.field, any = d.pick(f.bodies); return { name: names[k], body: seat === e.field - 1 ? f.strong : any, nature: e.grade === "D" ? natures[k % 4] : natures[(k + (day % 3)) % 7], tune: f.tune[0] + ((f.tune[1] - f.tune[0]) * (seat + d.between(0, 1))) / e.field, colour: d.pick(["#a3271f", "#2f5d8a", "#1f4a3a", "#d9c27a", "#c99b3f", "#e6dcc2", "#4b5358", "#86a9b8", "#b3541e", "#e0b021", "#1f6b6b"]) }; });
 }
 
 export interface Weather { sky: "clear" | "cloud" | "rain" | "fog" | "dust"; wet: number; night: boolean; words: string }
