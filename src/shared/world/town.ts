@@ -4,7 +4,7 @@ import { AREAS, type P } from "./layout.ts";
 
 export type Look = "plaster" | "brick" | "redbrick" | "tin" | "wood" | "concrete";
 export interface House {
-  kind: "house" | "shop" | "shed" | "hangar" | "container" | "garage" | "barn" | "tower";
+  kind: "house" | "shop" | "shed" | "hangar" | "container" | "garage" | "barn" | "tower" | "loft" | "church" | "lighthouse" | "ship" | "pier" | "mole";
   x: number; z: number; y: number; turn: number;
   /** Width along the street, depth, height of the walls. */
   w: number; d: number; h: number;
@@ -16,9 +16,9 @@ export interface House {
 }
 export interface Tree { x: number; z: number; y: number; size: number; kind: number; turn: number }
 export interface Post { x: number; z: number; y: number; turn: number; kind: Prop; seed: number }
-export type Prop = "lamp" | "bollard" | "pole" | "tyres" | "crates" | "barrel" | "pots" | "boat" | "bench" | "bin" | "phone" | "bale" | "sign" | "wallbit" | "rubble" | "mast";
+export type Prop = "lamp" | "bollard" | "pole" | "tyres" | "crates" | "barrel" | "pots" | "boat" | "bench" | "bin" | "phone" | "bale" | "sign" | "wallbit" | "rubble" | "mast" | "gwall" | "hedge" | "planter" | "stall" | "parasol" | "fountain" | "rack";
 /** Half width, half height and half length of the props that stop a car; the third says how heavy the loose ones are. */
-const SOLID: Partial<Record<Prop, [number, number, number]>> = { bollard: [0.18, 0.35, 0.18], tyres: [0.55, 0.45, 0.55], crates: [0.9, 0.7, 0.7], barrel: [0.3, 0.45, 0.3], pots: [0.7, 0.4, 0.5], boat: [1.15, 1.1, 3.1], bench: [0.8, 0.4, 0.3], bin: [0.3, 0.5, 0.3], phone: [0.45, 1.2, 0.45], bale: [0.75, 0.75, 0.75], sign: [0.06, 1, 0.06], wallbit: [1.55, 0.6, 0.2], rubble: [1.2, 0.6, 1], mast: [0.2, 3, 0.2] };
+const SOLID: Partial<Record<Prop, [number, number, number]>> = { gwall: [1.5, 0.95, 0.14], hedge: [1.5, 0.6, 0.4], planter: [0.62, 0.35, 0.62], stall: [1.5, 1.2, 0.9], parasol: [0.5, 0.45, 0.5], fountain: [2.6, 0.7, 2.6], rack: [2.2, 1, 0.3], bollard: [0.18, 0.35, 0.18], tyres: [0.55, 0.45, 0.55], crates: [0.9, 0.7, 0.7], barrel: [0.3, 0.45, 0.3], pots: [0.7, 0.4, 0.5], boat: [1.15, 1.1, 3.1], bench: [0.8, 0.4, 0.3], bin: [0.3, 0.5, 0.3], phone: [0.45, 1.2, 0.45], bale: [0.75, 0.75, 0.75], sign: [0.06, 1, 0.06], wallbit: [1.55, 0.6, 0.2], rubble: [1.2, 0.6, 1], mast: [0.2, 3, 0.2] };
 export interface Rail { points: P[]; kind: "guard" | "wall" | "fence" }
 
 export interface Town { houses: House[]; trees: Tree[]; posts: Post[]; rails: Rail[]; blocks: Block[] }
@@ -33,7 +33,8 @@ export function rng(seed: number) {
   };
 }
 
-const PLASTER = [0xe8dcc0, 0xd9c3a0, 0xc9d3cf, 0xe3c9b2, 0xb9c6b4, 0xd8a98a, 0xf0ead9, 0xa9bac2];
+/** The paints of a harbour town: whatever was left over from the boats. */
+const PLASTER = [0xf2e3bd, 0xe6b04c, 0x8fbfc9, 0xe2957c, 0x9fc4a0, 0xd9694c, 0xf6efdd, 0x6f9dbd];
 const STEEL = [0x8c3b2a, 0x2f5568, 0xb98a2f, 0x55694a, 0x7d7f80, 0x3b4b7a, 0xa85a2a];
 
 export function buildTown(land: Land): Town {
@@ -117,6 +118,25 @@ export function buildTown(land: Land): Town {
   for (const [x, z, turn, w, d] of [[-520, 420, 0.3, 14, 9], [-585, 425, 0, 12, 8], [-660, 600, 0.5, 16, 9]] as const) add({ kind: "shed", x, z, turn, w, d, h: 5, floors: 1, look: "tin", tint: 0xa79a80, roof: "tin" });
   for (const [x, z, turn, w, d] of [[-160, 78, 0.6, 20, 11], [-205, 60, 0.6, 14, 9], [-246, 190, 1.5, 18, 10], [845, -330, 0.4, 13, 9], [-330, 380, 0.2, 17, 10], [830, 560, 0.5, 14, 9]] as const) add({ kind: "barn", x, z, turn, w, d, h: 4.4, floors: 1, look: "wood", tint: pick([0x9b8d78, 0x8a6a4c, 0x7f8078]), roof: "tin" });
 
+  // The harbour front and the square, with their own dice, so that the rest of the island stays as it was.
+  const q = rng(1907), any = <T,>(a: readonly T[]) => a[Math.floor(q() * a.length)];
+  /** Puts something down exactly there, also in the water. */
+  const fix = (h: Omit<House, "seed">, solid: [x: number, y: number, z: number, hx: number, hy: number, hz: number][]) => {
+    houses.push({ ...h, seed: Math.floor(q() * 1e6) }); const c = Math.cos(h.turn), s = Math.sin(h.turn);
+    for (const [x, y, z, hx, hy, hz] of solid) blocks.push({ x: h.x + x * c + z * s, y: h.y + y, z: h.z - x * s + z * c, hx, hy, hz, turn: h.turn });
+  };
+  for (const [x0, n] of [[96, 5], [-26, 6], [-128, 4], [222, 4]] as const) for (let k = 0; k < n; k++) {
+    const x = x0 + k * 5.7 + q() * 0.5;
+    fix({ kind: "loft", x, z: -590 + q() * 1.2, y: 2.4, turn: Math.PI + (q() - 0.5) * 0.05, w: 4.4, d: 5.6, h: 5.2 + q() * 2.6, floors: 2, look: "wood", tint: any([0x2b2f33, 0x9b3d2d, 0x2f5f77, 0xe3d8bd, 0x3f6b52, 0xd39a34, 0x2b2f33]), roof: "slate" }, [[0, 3.5, 0, 2.2, 4, 2.8]]);
+  }
+  fix({ kind: "church", x: 130, z: -384, y: heightAt(land, 136, -384), turn: Math.PI / 2, w: 11, d: 26, h: 8.5, floors: 1, look: "concrete", tint: 0xd8cdb8, roof: "slate" }, [[0, 5, -3, 5.5, 7, 10], [0, 10, 10, 3.4, 14, 3.4]]);
+  for (const [x, l] of [[-165, 40], [-72, 46], [62, 52], [196, 44]] as const) fix({ kind: "pier", x, z: -606 - l / 2, y: 2.38, turn: 0, w: 4.4, d: l, h: 0.2, floors: 0, look: "wood", tint: 0xb39a78, roof: "flat" }, [[0, -0.2, 0, 2.2, 0.2, l / 2]]);
+  // The mole, and the light at its end.
+  fix({ kind: "mole", x: -262, z: -664, y: 2.6, turn: 0, w: 9, d: 120, h: 0.2, floors: 0, look: "concrete", tint: 0xb9b0a0, roof: "flat" }, [[0, -3, 0, 4.5, 3, 60], [-4, 0.5, 0, 0.4, 0.6, 60]]);
+  fix({ kind: "mole", x: -240, z: -728, y: 2.6, turn: Math.PI / 2, w: 9, d: 53, h: 0.2, floors: 0, look: "concrete", tint: 0xb9b0a0, roof: "flat" }, [[0, -3, 0, 4.5, 3, 26.5], [4, 0.5, 0, 0.4, 0.6, 26.5]]);
+  fix({ kind: "lighthouse", x: -219, z: -728, y: 2.6, turn: 0, w: 7, d: 7, h: 22, floors: 5, look: "plaster", tint: 0xf3ecdc, roof: "flat" }, [[0, 10, 0, 2.6, 10, 2.6]]);
+  fix({ kind: "ship", x: 452, z: -631.5, y: -0.55, turn: Math.PI / 2, w: 11, d: 62, h: 6, floors: 3, look: "tin", tint: 0x9e2f26, roof: "flat" }, [[0, 2, 0, 5.5, 4, 31]]);
+
   // Small things that make a place: always beside the road, never on it.
   const put = (kind: Prop, x: number, z: number, turn = r() * 6.28, room = 0.5) => {
     if (onlyRoads(x, z) < room || houses.some((h) => Math.hypot(h.x - x, h.z - z) < (h.w + h.d) / 2 + 2 && inside(corners(h, 0.4), x, z) < 0)) return;
@@ -155,6 +175,30 @@ export function buildTown(land: Land): Town {
   for (let k = 0; k < 60; k++) { const a = r() * 6.28, d = 60 + r() * 30; put("rubble", -625 + Math.cos(a) * d, 590 + Math.sin(a) * d * 0.9, undefined, 2); }
   for (const t of [0.08, 0.3, 0.52, 0.74, 0.94]) for (const s of [1, -1]) put("tyres", -850 + 450 * t + s * 21 * 0.68, -310 + 420 * t - s * 21 * 0.73);
   put("mast", -300, -130, 0);
+
+  // The square on a market day.
+  put("fountain", 176, -373, 0);
+  for (let k = 0; k < 4; k++) { put("stall", 166 + k * 9, -400, 0); if (k !== 1) put("stall", 168 + k * 9, -358, Math.PI); }
+  for (const [x, z, t] of [[168, -378, 1.57], [176, -365.5, 3.14], [184, -373, -1.57], [204, -382, -1.57]]) put("bench", x, z, t);
+  for (let k = 0; k < 5; k++) { put("stall", 64 + k * 5.4, -575, Math.PI); put("crates", 66.5 + k * 5.4, -577.5, 0.1); }
+  // A café in the sun, flower tubs under the trees, nets drying on the quay.
+  for (const [x, z] of [[-45, -560], [-41, -562.5], [-48, -563], [140, -560], [144.5, -562], [137, -563.5], [203, -395], [207, -391], [203, -388]]) put("parasol", x, z);
+  for (const [x, z] of [[-90, -596], [-84, -596], [44, -596], [50, -596], [170, -603], [-215, -600], [-208, -600]]) put("rack", x, z, 0);
+  const shade: P[] = [];
+  for (let x = -236; x < 318; x += 15) { if (Math.abs(x - 2) < 34 || onlyRoads(x, -558.5) < 2.2) continue; shade.push([x, -558.5]); }
+  for (const [x, z] of [[158, -410], [158, -396], [158, -372], [158, -359], [194, -359], [207, -404], [207, -366]]) shade.push([x, z]);
+  for (const [x, z] of shade) { if (houses.some((h) => inside(corners(h, 1.5), x, z) < 0)) continue; put("planter", x, z, 0); }
+  // Garden walls and hedges close the gaps between the houses.
+  for (const h of houses.slice()) {
+    if (h.kind !== "house" && h.kind !== "shop") continue;
+    const c = Math.cos(h.turn), s = Math.sin(h.turn), kind: Prop = h.seed % 3 ? "gwall" : "hedge";
+    for (const side of [1, -1]) for (let k = 0; k < 4; k++) {
+      const u = side * (h.w / 2 + 1.55 + k * 3), v = h.d / 2 - 0.5, x = h.x + u * c + v * s, z = h.z - u * s + v * c;
+      const ends = [-1.5, 0, 1.5].map((e) => [x + e * c, z - e * s] as P);
+      if (ends.some(([a, b]) => onlyRoads(a, b) < 1.7 || Math.abs(heightAt(land, a, b) - heightAt(land, x, z)) > 0.7) || houses.some((o) => o !== h && Math.hypot(o.x - x, o.z - z) < 22 && ends.some(([a, b]) => inside(corners(o, 0.1), a, b) < 0))) break;
+      const before = posts.length; put(kind, x, z, h.turn, 1.7); if (posts.length === before) break;
+    }
+  }
 
   // Trees where nobody drives and nobody lives.
   for (let k = 0; k < 30000 && trees.length < 6400; k++) {
