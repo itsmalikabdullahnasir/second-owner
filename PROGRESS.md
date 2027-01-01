@@ -27,6 +27,12 @@ A new session continues from the first open line. Rules that always apply: commi
 - `npx vitest run tests/online` starts its own servers on 18801 to 18805; `SITE=https://… npx vitest run tests/online` tests the public address (`https://second-owner.vercel.app`, with `TEST_KEY` from `.env.live`)
 - Never use 3100, 8787, 8788, 8790 or 8798: other projects on this computer use them
 
+## Phase 11: a quick start
+- [x] "Drive now" on the first page; "Drive out" fits the battery and puts a car in pieces together by itself
+- [x] "Do it fast" for one step (F), "Do it all fast" for all that is left, with one colour and the price shown before
+- [x] "Drive out" right after the first turn of the key
+- [x] Played at 1280x720 and 390x760: holes, too little money, stopping halfway, a car in pieces
+
 ## Tools
 - Blender 5.2 LTS for baking light and preparing scenery
 - Python 3.14 with numpy, scipy, scikit-image, Pillow for the car models

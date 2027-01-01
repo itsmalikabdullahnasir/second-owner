@@ -11,7 +11,8 @@ Free, no sign-up, no adverts, nothing to buy. All money is game money.
 ## How to play
 
 1. Press **Open the garage**. The green button always shows the next step.
-2. Hold the mouse button (or a finger, or Space) on the car to wash, sand and paint it. "Steady hand" does the moving for you.
+2. Hold the mouse button (or a finger, or Space) on the car to wash, sand and paint it. "Steady hand" does the moving for you, "Do it fast" (F) finishes the step alone, and "Do it all fast" does everything that is left in about twenty seconds.
+   Or press **Drive now** on the first page and take the rusty car out as it is.
 3. Turn the key. Then drive it, or sell it to somebody on the telephone.
 
 | | Keyboard | Gamepad |
@@ -87,7 +88,7 @@ Bet only with people you know. It is game money, but it may be your favourite ca
 
 | | Limit | Measured |
 |---|---|---|
-| Download until the first screen | 5 MB | 4.85 MB |
+| Download until the first screen (the road follows in the background) | 5 MB | 4.85 MB |
 | Download until the first drive | 25 MB | 11.1 MB |
 | Frame rate, 1080p, strong laptop (RTX) on mains | 60 | 144 in the garage |
 | Frame rate, 1080p, built-in Iris Xe chip, on mains, automatic quality | 60 | 61 in the garage, 86 in a race with five cars (the version before the new town: 73 at the same hour); 56 to 59 after the laptop had worked hard for hours and was hot. With people in the streets: 64 in a race |
