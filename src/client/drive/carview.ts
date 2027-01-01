@@ -94,7 +94,7 @@ export class CarView {
 
   dispose(scene: THREE.Scene) {
     scene.remove(this.model.root, this.contact);
-    this.skin?.dispose(); this.beam?.geometry.dispose();
+    this.skin?.dispose(); this.model.scrap?.(); this.beam?.geometry.dispose();
     this.contact.geometry.dispose();
   }
 }

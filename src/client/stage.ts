@@ -3,8 +3,8 @@ import * as THREE from "three";
 export type Level = "low" | "medium" | "high";
 export interface Quality { level: Level; scale: number; samples: number; shadow: number; bloom: boolean; carLevel: number; reach: number; anisotropy: number; probe: number; grass: number }
 export const QUALITY: Record<Level, Quality> = {
-  low: { level: "low", scale: 0.8, samples: 0, shadow: 1024, bloom: false, carLevel: 1, reach: 0.55, anisotropy: 2, probe: 0, grass: 0 },
-  medium: { level: "medium", scale: 1, samples: 4, shadow: 2048, bloom: true, carLevel: 0, reach: 0.8, anisotropy: 4, probe: 64, grass: 6000 },
+  low: { level: "low", scale: 0.66, samples: 2, shadow: 1024, bloom: false, carLevel: 1, reach: 0.55, anisotropy: 2, probe: 0, grass: 0 },
+  medium: { level: "medium", scale: 0.8, samples: 2, shadow: 2048, bloom: true, carLevel: 0, reach: 0.8, anisotropy: 4, probe: 64, grass: 6000 },
   high: { level: "high", scale: 1, samples: 4, shadow: 4096, bloom: true, carLevel: 0, reach: 1.2, anisotropy: 8, probe: 128, grass: 16000 },
 };
 
@@ -15,8 +15,8 @@ const pass = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) 
 export class Stage {
   renderer: THREE.WebGLRenderer;
   quality: Quality;
-  /** Share of the full resolution, changed by the automatic mode. */
-  resolution = 1;
+  /** How much the automatic mode has given up, a place in EASE. */
+  ease = 0;
   private target!: THREE.WebGLRenderTarget;
   private glare: THREE.WebGLRenderTarget[] = [];
   private quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
@@ -26,7 +26,8 @@ export class Stage {
       for ( int i = 0; i < 4; i ++ ) { vec2 o = vec2( i % 2 == 0 ? -1. : 1., i < 2 ? -1. : 1. ); vec3 t = min( texture2D( map, vUv + o * texel ).rgb, vec3( 40. ) ); float k = first > .5 ? 1. / ( 1. + max( t.r, max( t.g, t.b ) ) ) : 1.; c += t * k; w += k; }
       c /= w; if ( first > .5 ) c = max( vec3( 0. ), c - 1.1 ) * .8; gl_FragColor = vec4( c, 1. ); }`, { map: { value: null }, texel: { value: new THREE.Vector2() }, first: { value: 0 } });
   private up = pass(`varying vec2 vUv; uniform sampler2D map; uniform vec2 texel; void main() { vec3 c = texture2D( map, vUv ).rgb * 4.; for ( int i = 0; i < 4; i ++ ) c += texture2D( map, vUv + vec2( i % 2 == 0 ? -1. : 1., i < 2 ? -1. : 1. ) * texel ).rgb; gl_FragColor = vec4( c / 8., 1. ); }`, { map: { value: null }, texel: { value: new THREE.Vector2() } });
-  grade = pass(`varying vec2 vUv; uniform sampler2D map, glare; uniform float bloom, exposure, speed, seed, warm, fade; uniform vec2 centre;
+  grade = pass(`varying vec2 vUv; uniform sampler2D map, glare; uniform float bloom, exposure, speed, seed, warm, fade, sharp, smooth1; uniform vec2 centre, dot1;
+    float luma( vec2 at ) { vec3 c = texture2D( map, at ).rgb; float l = dot( c, vec3( .299, .587, .114 ) ) * 1.6; return sqrt( l / ( 1. + l ) ); }
     vec3 film( vec3 v ) { v *= .6; vec3 a = v * ( v + .0245786 ) - .000090537, b = v * ( .983729 * v + .4329510 ) + .238081; return a / b; }
     vec3 develop( vec3 c ) {
       const mat3 I = mat3( .59719, .07600, .02840, .35458, .90834, .13383, .04823, .01566, .83777 );
@@ -34,6 +35,15 @@ export class Stage {
       return clamp( O * film( I * c ), 0., 1. ); }
     void main() {
       vec2 from = vUv - centre; vec3 c = texture2D( map, vUv ).rgb;
+      // Edges without help from the chip: where light and dark meet, mix along the edge.
+      if ( smooth1 > .5 ) { float a = luma( vUv + dot1 * vec2( -1., -1. ) ), b = luma( vUv + dot1 * vec2( 1., -1. ) ), d = luma( vUv + dot1 * vec2( -1., 1. ) ), e = luma( vUv + dot1 ), m = luma( vUv );
+        float lo = min( m, min( min( a, b ), min( d, e ) ) ), hi = max( m, max( max( a, b ), max( d, e ) ) );
+        if ( hi - lo > max( .035, hi * .11 ) ) { vec2 way = vec2( d + e - a - b, a + d - b - e ); way = clamp( way / ( min( abs( way.x ), abs( way.y ) ) + max( ( a + b + d + e ) * .03, .008 ) ), -8., 8. ) * dot1;
+          vec3 near = .5 * ( texture2D( map, vUv - way / 6. ).rgb + texture2D( map, vUv + way / 6. ).rgb ), wide = near * .5 + .25 * ( texture2D( map, vUv - way * .5 ).rgb + texture2D( map, vUv + way * .5 ).rgb );
+          float l = dot( wide, vec3( .299, .587, .114 ) ) * 1.6; l = sqrt( l / ( 1. + l ) ); c = l < lo || l > hi ? near : wide; } }
+      // Drawn smaller than the screen: bring the edges back, but never beyond what stands next to them.
+      else if ( sharp > 0. ) { vec3 n = texture2D( map, vUv + vec2( 0., dot1.y ) ).rgb, s = texture2D( map, vUv - vec2( 0., dot1.y ) ).rgb, e = texture2D( map, vUv + vec2( dot1.x, 0. ) ).rgb, o = texture2D( map, vUv - vec2( dot1.x, 0. ) ).rgb;
+        vec3 lo = min( c, min( min( n, s ), min( e, o ) ) ), hi = max( c, max( max( n, s ), max( e, o ) ) ); c = clamp( c + ( c * 4. - n - s - e - o ) * sharp, lo, hi ); }
       if ( speed > .001 ) { float edge = smoothstep( .12, .75, length( from ) ); for ( int i = 1; i < 6; i ++ ) c += texture2D( map, vUv - from * speed * edge * float( i ) / 6. ).rgb; c /= 6.; }
       c += texture2D( glare, vUv ).rgb * bloom;
       c *= exposure * ( 1. - .32 * smoothstep( .35, 1.05, length( ( vUv - .5 ) * vec2( 1.25, 1.1 ) ) ) );
@@ -42,7 +52,7 @@ export class Stage {
       c = mix( vec3( dot( c, vec3( .2126, .7152, .0722 ) ) ), c, 1.04 );
       c = pow( c, vec3( 1. / 2.2 ) );
       c += ( fract( sin( dot( gl_FragCoord.xy + seed, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ) - .5 ) * .022;
-      gl_FragColor = vec4( c * fade, 1. ); }`, { map: { value: null }, glare: { value: null }, bloom: { value: 0.12 }, exposure: { value: 1 }, speed: { value: 0 }, seed: { value: 0 }, warm: { value: 0.5 }, fade: { value: 1 }, centre: { value: new THREE.Vector2(0.5, 0.45) } });
+      gl_FragColor = vec4( c * fade, 1. ); }`, { map: { value: null }, glare: { value: null }, bloom: { value: 0.12 }, exposure: { value: 1 }, speed: { value: 0 }, seed: { value: 0 }, warm: { value: 0.5 }, fade: { value: 1 }, centre: { value: new THREE.Vector2(0.5, 0.45) }, sharp: { value: 0 }, smooth1: { value: 0 }, dot1: { value: new THREE.Vector2() } });
 
   constructor(canvas: HTMLCanvasElement, quality: Quality) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
@@ -62,15 +72,18 @@ export class Stage {
     const canvas = this.renderer.domElement, box = canvas.getBoundingClientRect();
     this.width = Math.max(1, Math.round(box.width || innerWidth));
     this.height = Math.max(1, Math.round(box.height || innerHeight));
-    const ratio = Math.min(devicePixelRatio, 1.5) * this.quality.scale * this.resolution;
+    const ratio = Math.min(devicePixelRatio, 1.5) * this.quality.scale * EASE[this.ease].size, samples = Math.min(this.quality.samples, EASE[this.ease].samples), small = (n: number) => Math.max(2, Math.round(n * ratio));
     this.renderer.setPixelRatio(1);
-    this.renderer.setSize(Math.max(2, Math.round(this.width * ratio)), Math.max(2, Math.round(this.height * ratio)), false);
+    const full = Math.min(devicePixelRatio, this.quality.level === "high" ? 1.5 : 1);
+    // The last step is always drawn in the size of the screen. Only the 3D picture before it gets smaller.
+    this.renderer.setSize(Math.max(2, Math.round(this.width * full)), Math.max(2, Math.round(this.height * full)), false);
     this.target?.dispose();
     this.glare.forEach((g) => g.dispose());
-    const w = canvas.width, h = canvas.height;
-    this.target = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.quality.samples });
+    const w = small(this.width), h = small(this.height);
+    this.target = new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, samples });
     this.glare = [];
-    if (this.quality.bloom) for (let k = 0; k < 5; k++) this.glare.push(new THREE.WebGLRenderTarget(Math.max(2, w >> (k + 1)), Math.max(2, h >> (k + 1)), { type: THREE.HalfFloatType, depthBuffer: false }));
+    if (this.quality.bloom && EASE[this.ease].glare) for (let k = 1; k < 6; k++) this.glare.push(new THREE.WebGLRenderTarget(Math.max(2, w >> (k + 1)), Math.max(2, h >> (k + 1)), { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, depthBuffer: false }));
+    this.grade.uniforms.dot1.value.set(1 / w, 1 / h); this.grade.uniforms.sharp.value = w < canvas.width ? 0.16 : 0; this.grade.uniforms.smooth1.value = samples ? 0 : 1;
   }
 
   private blit(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) {
@@ -114,25 +127,36 @@ export class Stage {
   }
 }
 
-/** Watches the time of each picture and lowers or raises the resolution, so that the game stays smooth. */
+/**
+ * What the automatic mode gives up, in this order. Smoothing edges in the graphics chip costs small chips a third of each
+ * picture, so that goes first and a cheap smoothing takes over. Only then does the picture get smaller.
+ */
+export const EASE = [
+  { size: 1, samples: 4, glare: true }, { size: 1, samples: 2, glare: true }, { size: 1, samples: 0, glare: true }, { size: 0.88, samples: 0, glare: true },
+  { size: 0.76, samples: 0, glare: true }, { size: 0.68, samples: 0, glare: false }, { size: 0.6, samples: 0, glare: false },
+] as const;
+
+/** Watches the time of each picture and gives things up or takes them back, so that the game stays smooth. */
 export class Pace {
   private slow = 0;
   private quick = 0;
+  private patience = 6000;
   mean = 16;
-  constructor(private stage: Stage, private on: () => boolean) {}
+  private stage: Stage;
+  private on: () => boolean;
+  constructor(stage: Stage, on: () => boolean) { this.stage = stage; this.on = on; const was = Number(localStorage.getItem("second-owner/ease") ?? 0); if (on() && was > 0 && was < EASE.length) { stage.ease = was; stage.resize(); } }
   tick(ms: number) {
-    if (ms > 200) return;
-    this.mean += (ms - this.mean) * 0.03;
-    if (!this.on()) return;
-    this.slow = this.mean > 19.5 ? this.slow + ms : 0;
-    this.quick = this.mean < 14 ? this.quick + ms : 0;
-    const now = this.stage.resolution;
-    if (this.slow > 900 && now > 0.5) this.set(Math.max(0.5, now - 0.1));
-    else if (this.quick > 5000 && now < 1) this.set(Math.min(1, now + 0.1));
+    if (ms > 250) return;
+    this.mean += (ms - this.mean) * 0.04;
+    if (!this.on()) { if (this.stage.ease) this.set(0); return; }
+    this.slow = this.mean > 19 ? this.slow + ms : 0;
+    this.quick = this.mean < 13.5 ? this.quick + ms : 0;
+    const now = this.stage.ease;
+    if (this.slow > 700 && now < EASE.length - 1) { this.set(Math.min(EASE.length - 1, now + (this.mean > 32 ? 2 : 1))); this.patience = Math.min(60000, this.patience * 1.6); }
+    else if (this.quick > this.patience && now > 0) this.set(now - 1);
   }
   private set(v: number) {
-    this.stage.resolution = v;
-    this.stage.resize();
-    this.slow = this.quick = 0;
+    this.stage.ease = v; this.stage.resize(); this.slow = this.quick = 0; this.mean = 16;
+    try { localStorage.setItem("second-owner/ease", String(v)); } catch { /* private window */ }
   }
 }

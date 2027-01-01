@@ -59,6 +59,9 @@ export class Sim {
     this.ground = ground;
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = DT;
+    // After each step the library looks at every wall on the island, in case a soft body has torn into new pieces.
+    // There are no soft bodies here, and this took more time than the whole rest of the game.
+    (this.world as unknown as { mapNewSoftBodies(): void }).mapNewSoftBodies = () => undefined;
   }
 
   addBlock(b: Block): RAPIER.Collider {

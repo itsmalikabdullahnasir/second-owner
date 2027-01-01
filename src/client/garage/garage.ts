@@ -1,3 +1,4 @@
+import { weld } from "../weld.ts";
 import * as THREE from "three";
 import { dentCar, buildCar, type CarModel } from "../car.ts";
 import { contactPicture } from "../drive/carview.ts";
@@ -68,6 +69,8 @@ export class Garage {
   shaking = 0;
   private shift = 0;
   private lit = 0;
+  private moved = NaN;
+  private still = 0;
   private time = 0;
 
   constructor(stage: Stage) { this.stage = stage; this.listen(); }
@@ -100,7 +103,7 @@ export class Garage {
     if (this.again) { const s = this.again; this.again = null; await this.sync(s); }
   }
 
-  private drop(id: string) { const s = this.cars.get(id); if (!s) return; this.hall.scene.remove(s.model.root, s.shade); s.skin.dispose(); this.cars.delete(id); }
+  private drop(id: string) { const s = this.cars.get(id); if (!s) return; this.hall.scene.remove(s.model.root, s.shade); s.skin.dispose(); s.model.scrap?.(); this.cars.delete(id); }
 
   private async stand(c: Car, spot: { x: number; z: number; turn: number; bay: number }, main: boolean) {
     const key = JSON.stringify([c.body, lookOf(c), main]), skinKey = JSON.stringify([c.skin, c.coat, c.dents]);
@@ -111,6 +114,7 @@ export class Garage {
       const skin = new SkinView(this.stage.renderer, model, c, main ? 1024 : 512);
       const shade = new THREE.Mesh(new THREE.PlaneGeometry(BODIES[c.body].hull[0] * 3.36, BODIES[c.body].hull[2] * 2.62).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: contactPicture(), blending: THREE.MultiplyBlending, premultipliedAlpha: true, transparent: true, depthWrite: false, toneMapped: false }));
       const old = s; if (old) this.drop(c.id);
+      weld(model, main ? offParts(model) : []);
       s = { id: c.id, model, skin, shade, key, skinKey: "", off: new Map(), lift: old?.lift ?? 0, liftTo: old?.liftTo ?? 0, bay: spot.bay };
       for (const p of offParts(model)) {
         const holder = model.parts.get(p)!, mid = new THREE.Box3().setFromObject(holder).getCenter(new THREE.Vector3()), l = LIE[p];
@@ -130,7 +134,7 @@ export class Garage {
     s.model.paint.paint.fresh.value = 0;
     drawDecals(s.model, c.coat);
     dentCar(s.model, dentsOf(c));
-    for (const p of offParts(s.model)) void p;
+    s.model.settle?.();
     s.skin.draw(c.skin);
   }
 
@@ -234,6 +238,9 @@ export class Garage {
     this.lit += ((this.orbit ? 1 : 0) - this.lit) * Math.min(1, dt * 3); const torch = this.hall.torch;
     torch.intensity = 11 * this.lit; if (this.orbit) { torch.position.copy(this.eye).add(T.set(0, 1.3, 0)); torch.target.position.copy(this.orbit.at); }
     this.hall.update(dt);
+    // The sun stands still, so its shadow is drawn again only when something has moved.
+    let now = this.shaking ? this.time : 0; for (const s of this.cars.values()) { now += s.lift * 31 + s.model.root.position.x * 7 + s.model.root.id; for (const o of s.off.values()) now += o.away; }
+    const map = this.stage.renderer.shadowMap; map.autoUpdate = false; if (now !== this.moved) { this.moved = now; this.still = 0; } if (this.still++ < 4 || this.still % 90 === 0) map.needsUpdate = true;
     const g = this.stage.grade.uniforms; g.exposure.value = 1.5 + 0.22 * this.lit; g.warm.value = this.painting ? 0.42 : 0.55; g.speed.value = 0; g.fade.value += (1 - g.fade.value) * Math.min(1, dt * 6);
     this.stage.render(this.hall.scene, c);
     this.tag();

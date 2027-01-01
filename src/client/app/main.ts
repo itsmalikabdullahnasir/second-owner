@@ -256,7 +256,7 @@ function set(k: keyof Settings) {
   const s = store.settings;
   if (k === "all" || k === "engine" || k === "world" || k === "tools" || k === "music" || k === "ui") sound.volume(k, s[k]);
   if (k === "calm") document.documentElement.dataset.calm = s.calm ? "1" : "0";
-  if (k === "quality") { localStorage.removeItem("second-owner/pace"); note("The new picture quality is used after you load the page again."); }
+  if (k === "quality") { localStorage.removeItem("second-owner/pace"); localStorage.removeItem("second-owner/ease"); note("The new picture quality is used after you load the page again."); }
   trip?.settings();
 }
 

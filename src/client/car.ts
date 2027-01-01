@@ -1,4 +1,5 @@
 import { unpacked } from "./scene/fetch.ts";
+import { within } from "./weld.ts";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
@@ -20,6 +21,8 @@ export interface CarModel {
   eye: THREE.Vector3;
   paint: ReturnType<typeof carPaint>;
   materials: Record<string, THREE.Material>;
+  /** Set once the pieces are joined, see weld.ts. */
+  reweld?: () => void; settle?: () => void; scrap?: () => void;
 }
 
 /** What can be seen of the parts that are fitted. */
@@ -176,7 +179,7 @@ export function dentCar(model: CarModel, dents: { x: number; y: number; z: numbe
       let out: Float32Array | null = null, bent: Float32Array | null = null;
       // From the car back into the shape's own measure: only a size and a shift lie between them.
       const box = first.boundingBox ?? (first.computeBoundingBox(), first.boundingBox!), size = new THREE.Vector3(); box.getSize(size);
-      inverse.copy(o.matrixWorld).invert(); turn.setFromMatrix4(inverse);
+      within(o, (p) => p === model.root || p === null || !p.parent, inverse).invert(); turn.setFromMatrix4(inverse);
       for (let k = 0; k < pos.count; k++) {
         const x = rest.getX(k), y = rest.getY(k), z = rest.getZ(k); let dx = 0, dy = 0, dz = 0, tilt = 0;
         for (const d of dents) {
@@ -199,4 +202,5 @@ export function dentCar(model: CarModel, dents: { x: number; y: number; z: numbe
       o.geometry = g;
     });
   }
+  model.reweld?.();
 }

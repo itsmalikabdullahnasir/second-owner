@@ -1,3 +1,4 @@
+import { weld } from "../weld.ts";
 import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { BODIES, type BodyId } from "../../shared/bodies.ts";
@@ -65,6 +66,7 @@ export class Drive {
       if (mine || this.stage.quality.level === "high") skin = new SkinView(this.stage.renderer, model, look.owned, mine ? 1024 : 512);
       drawDecals(model, look.owned.coat);
     }
+    weld(model);
     const car = this.sim.addCar(sheet, look.spec ?? sheet.spec, x, z, heading, look.harm, ghost);
     const view = new CarView(car, model, this.world.scene);
     view.skin = skin;
@@ -120,6 +122,7 @@ export class Drive {
     this.lightUp();
     this.camera.update(this.me, dt, this.clear, (x, z) => heightAt(this.world.built.land, x, z));
     this.world.update(this.camera.camera, this.me.position, dt);
+    this.stage.renderer.shadowMap.autoUpdate = true;
     this.stage.grade.uniforms.exposure.value = this.world.sky.exposure;
     this.stage.grade.uniforms.warm.value = this.world.sky.warm;
     this.stage.render(this.world.scene, this.camera.camera);

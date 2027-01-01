@@ -42,7 +42,9 @@ export class Hall {
       if (!done.has(key)) {
         const emit = (old.userData.emit as number) ?? 0;
         if (old.map) { old.map.anisotropy = quality.anisotropy; old.map.wrapS = old.map.wrapT = THREE.RepeatWrapping; }
-        const m = new THREE.MeshStandardMaterial({ name: old.name, map: old.map, color: old.color, roughness: old.name === "floor" ? 0.42 : old.roughness, metalness: old.metalness, side: THREE.FrontSide });
+        // Dull walls take all their light from the baked picture. They need no reflections, and that saves a lot of work.
+        const dull = baked && old.name !== "floor" && !emit && old.roughness > 0.45 && old.metalness < 0.35;
+        const m = dull ? (new THREE.MeshLambertMaterial({ name: old.name, map: old.map, color: old.color }) as unknown as THREE.MeshStandardMaterial) : new THREE.MeshStandardMaterial({ name: old.name, map: old.map, color: old.color, roughness: old.name === "floor" ? 0.42 : old.roughness, metalness: old.metalness, side: THREE.FrontSide });
         if (baked) { m.lightMap = light; m.lightMapIntensity = 6 * Math.PI; }
         if (emit) { m.emissive.copy(old.color); m.emissiveIntensity = emit > 40 ? 9 : 4.5; m.color.set(0); this_tubes.push(m); }
         m.envMapIntensity = 0.85;

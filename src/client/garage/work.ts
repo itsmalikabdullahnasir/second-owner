@@ -47,7 +47,7 @@ export class Work {
   private seams: { points: THREE.Vector3[]; normal: THREE.Vector3; fill: number[]; burn: number; beads: THREE.InstancedMesh; gap: THREE.Mesh }[] = [];
 
   constructor(g: Garage, store: Store, step: Step, paint?: { colour: string; finish: Finish }) {
-    this.g = g; this.store = store; this.step = step; this.s = g.main!;
+    this.g = g; this.store = store; this.step = step; this.s = g.main!; this.s.model.settle?.();
     const car = store.car(g.active)!; this.colour = paint?.colour ?? car.coat.colour; this.finish = paint?.finish ?? car.coat.finish;
     const own = (id: string) => has(store.state, id), gun = own("gun");
     const rubs: Partial<Record<Step, Rub>> = {
