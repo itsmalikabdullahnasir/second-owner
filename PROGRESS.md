@@ -16,7 +16,7 @@ A new session continues from the first open line. Rules that always apply: commi
 ## Known to be weak
 - The island has little life besides traffic and rivals: nobody walks the streets
 - Real phones and real gamepads were never in the test, only their signals in a browser
-- A story of 4 to 6 hours was worked out from bot careers, no person has played it through
+- No person has played the story through. A robot has (`art/tools/story.mjs`, 1 January 2027): 27 game days, all five pages, the last race, about 6 hours of playing time, no errors. It presses most buttons, but some shopping it does by calling the game directly, and it skips nothing and enjoys nothing
 
 ## Running it here
 - `npm run dev` for the pages (5180 with `--port 5180`), `npm run server` for the rooms (port 18780)

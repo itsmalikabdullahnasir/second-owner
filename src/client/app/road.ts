@@ -213,8 +213,9 @@ export class Trip {
         const p = this.drive.me.position, v = Math.hypot(...this.drive.me.sim.body.velocity), d = Math.hypot(p.x - to.x, p.z - to.z); going ||= v > 2; if (going && !over && !this.drive.paused) left -= dt;
         if (left < 0 && !warned) { warned = true; this.hud.call("Late", "Bring it anyway, for less", 3); sound.play("bad"); }
         const care = Math.max(0, 100 - Math.round((this.damage.total / 24) * 100));
-        this.hud.slip(`To ${STOPS[job.to].name}<div class="pos"><b>${left < 0 ? "late" : `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`}</b></div>${Math.round(lengthOf(this.way ?? []) / 10) * 10} m · ${job.kind === "tow" ? "both cars" : "the car"} ${care > 0 ? `${care}% whole` : "bent"}<br>pays ${pounds(job.pay)}`);
-        if (!over && d < 8.5 && v < 2.2) { over = true; const ok = left >= 0 && care > 0, r = this.store.do({ t: "job", id: job.id, ok }); if (r.ok) this.news.push(...r.news); sound.play(ok ? "good" : "bell"); this.result(ok ? "Delivered" : left < 0 ? "Delivered, late" : "Delivered, bent", ok ? "PAID" : "PAID, SOME", () => h("table", null, line("Time left", left < 0 ? "none" : `${Math.floor(left)} s`), line("In one piece", `${care}%`), line("Money", `+${pounds(r.ok ? r.news.find((n) => n.kind === "money")?.amount ?? 0 : 0)}`))); }
+        this.hud.slip(`To ${STOPS[job.to].name}<div class="pos"><b>${left < 0 ? "late" : `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`}</b></div>${d < 60 ? Math.round(d) : Math.round(Math.max(d, lengthOf(this.way ?? [])) / 10) * 10} m · ${job.kind === "tow" ? "both cars" : "the car"} ${care > 0 ? `${care}% whole` : "bent"}<br>pays ${pounds(job.pay)}`);
+        if (!over && d < 9.6 && v < 2.2) { // the nose is in the ring, that is enough
+          over = true; const ok = left >= 0 && care > 0, r = this.store.do({ t: "job", id: job.id, ok }); if (r.ok) this.news.push(...r.news); sound.play(ok ? "good" : "bell"); this.result(ok ? "Delivered" : left < 0 ? "Delivered, late" : "Delivered, bent", ok ? "PAID" : "PAID, SOME", () => h("table", null, line("Time left", left < 0 ? "none" : `${Math.floor(left)} s`), line("In one piece", `${care}%`), line("Money", `+${pounds(r.ok ? r.news.find((n) => n.kind === "money")?.amount ?? 0 : 0)}`))); }
       },
     };
   }
