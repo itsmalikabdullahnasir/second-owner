@@ -18,3 +18,8 @@
 16. **A friend without a running car may borrow a Minnow**, but not for a bet.
 17. **Hidden faults never leave the server.** The table only says that somebody should look more closely, and values count only what is known.
 18. **Own port range (5180, 18780, 18801 to 18805, and 100 above), checked before use.** Windows lets two programs listen on the same port; a server of this project once sat on a port of another project.
+19. **The view through the garage gate is a photograph** of our own island, taken by `art/tools/view.mjs`. Loading the island twice would cost 6 MB for a small gap in a wall.
+20. **Models, sky light and the hall are packed with gzip inside the files** (`art/tools/squeeze.mjs`), and the page unpacks them itself, because Cloudflare does not pack these file types.
+21. **Car pieces that can not come off are joined** when a car is built (`src/client/weld.ts`): from about 250 drawing orders for two cars to about 60. The single pieces stay in memory, because dents and dirt are worked out on them.
+22. **Rapier's bookkeeping after each step is switched off.** It walks through every wall on the island in case a soft body tore apart. There are no soft bodies, and it took 40 ms of a 92 ms picture.
+23. **Automatic quality makes the 3D picture smaller first** and sharpens it again; the writing always stays sharp. The chip's own edge smoothing goes last: it costs a small chip a third of each picture, but without it thin chrome lines break into dashes.

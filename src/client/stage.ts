@@ -83,7 +83,7 @@ export class Stage {
     this.target = new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, samples });
     this.glare = [];
     if (this.quality.bloom && EASE[this.ease].glare) for (let k = 1; k < 6; k++) this.glare.push(new THREE.WebGLRenderTarget(Math.max(2, w >> (k + 1)), Math.max(2, h >> (k + 1)), { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, depthBuffer: false }));
-    this.grade.uniforms.dot1.value.set(1 / w, 1 / h); this.grade.uniforms.sharp.value = w < canvas.width ? 0.16 : 0; this.grade.uniforms.smooth1.value = samples ? 0 : 1;
+    this.grade.uniforms.dot1.value.set(1 / w, 1 / h); this.grade.uniforms.sharp.value = w < canvas.width ? 0.05 : 0; this.grade.uniforms.smooth1.value = samples ? 0 : 1;
   }
 
   private blit(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) {
@@ -128,35 +128,47 @@ export class Stage {
 }
 
 /**
- * What the automatic mode gives up, in this order. Smoothing edges in the graphics chip costs small chips a third of each
- * picture, so that goes first and a cheap smoothing takes over. Only then does the picture get smaller.
+ * What the automatic mode gives up, in this order: first size, which the last step sharpens again, and the chip's own edge
+ * smoothing only at the very end, because without it thin chrome lines break into dashes.
  */
 export const EASE = [
-  { size: 1, samples: 4, glare: true }, { size: 1, samples: 2, glare: true }, { size: 1, samples: 0, glare: true }, { size: 0.88, samples: 0, glare: true },
-  { size: 0.76, samples: 0, glare: true }, { size: 0.68, samples: 0, glare: false }, { size: 0.6, samples: 0, glare: false },
+  { size: 1, samples: 4, glare: true }, { size: 1, samples: 2, glare: true }, { size: 0.88, samples: 2, glare: true }, { size: 0.76, samples: 2, glare: true },
+  { size: 0.68, samples: 2, glare: false }, { size: 0.68, samples: 0, glare: false }, { size: 0.58, samples: 0, glare: false },
 ] as const;
 
 /** Watches the time of each picture and gives things up or takes them back, so that the game stays smooth. */
 export class Pace {
   private slow = 0;
   private quick = 0;
-  private patience = 6000;
+  private patience = 5000;
+  private rest = 3000;
+  /** The last change was upwards: if that proves too much, wait longer before the next try. */
+  private raised = false;
   mean = 16;
   private stage: Stage;
   private on: () => boolean;
   constructor(stage: Stage, on: () => boolean) { this.stage = stage; this.on = on; const was = Number(localStorage.getItem("second-owner/ease") ?? 0); if (on() && was > 0 && was < EASE.length) { stage.ease = was; stage.resize(); } }
+  /** Slower than this is slow. Rises when making less picture turned out to be no help. */
+  private limit = 19; private before = 0; private steps = 0;
   tick(ms: number) {
-    if (ms > 250) return;
+    // Loading and building shaders make single long pauses. They say nothing about the chip, so judging starts anew after them.
+    if (ms > 120) { this.rest = 1500; this.slow = this.quick = 0; return; }
+    if (this.rest > 0) { this.rest -= ms; this.mean = Math.min(this.mean, 17.5); return; }
     this.mean += (ms - this.mean) * 0.04;
     if (!this.on()) { if (this.stage.ease) this.set(0); return; }
-    this.slow = this.mean > 19 ? this.slow + ms : 0;
-    this.quick = this.mean < 13.5 ? this.quick + ms : 0;
-    const now = this.stage.ease;
-    if (this.slow > 700 && now < EASE.length - 1) { this.set(Math.min(EASE.length - 1, now + (this.mean > 32 ? 2 : 1))); this.patience = Math.min(60000, this.patience * 1.6); }
-    else if (this.quick > this.patience && now > 0) this.set(now - 1);
+    this.slow = this.mean > this.limit ? this.slow + ms : 0;
+    this.quick = this.mean < 17.3 ? this.quick + ms : 0;
+    const now = this.stage.ease, last = EASE.length - 1;
+    if (this.mean < 18) { this.limit = 19; this.before = this.steps = 0; }
+    if (this.slow > 1200) {
+      if (!this.before) { this.before = this.mean; this.steps = 0; }
+      // Less picture and still no quicker: the chip is not what is slow, but a cap on battery power or a busy processor. Then the picture may as well be good.
+      if ((this.steps >= 2 || now === last) && this.mean > this.before * 0.93) { this.limit = this.mean * 1.14; this.before = this.steps = 0; this.set(0); return; }
+      if (now < last) { if (this.raised) this.patience = Math.min(300_000, this.patience * 3); this.raised = false; const to = Math.min(last, now + (this.mean > 32 ? 2 : 1)); this.steps += to - now; this.set(to); }
+    } else if (this.quick > this.patience && now > 0) { this.raised = true; this.set(now - 1); }
   }
   private set(v: number) {
-    this.stage.ease = v; this.stage.resize(); this.slow = this.quick = 0; this.mean = 16;
+    this.stage.ease = v; this.stage.resize(); this.slow = this.quick = 0; this.mean = 17.5;
     try { localStorage.setItem("second-owner/ease", String(v)); } catch { /* private window */ }
   }
 }

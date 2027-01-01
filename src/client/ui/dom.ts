@@ -23,6 +23,8 @@ export const calm = () => document.documentElement.dataset.calm === "1";
 /** Opens a sheet of paper over the scene. Escape, the cross and a click beside it close it again. */
 export interface Sheet { root: HTMLElement; body: HTMLElement; close: () => void; draw: () => void }
 const open: { sheet: Sheet; back: HTMLElement | null; locked: boolean }[] = [];
+let pressed: HTMLElement | null = null;
+addEventListener("click", (e) => { pressed = (e.target as HTMLElement).closest?.("button") ?? null; }, true);
 export const sheetOpen = () => open.length > 0;
 export const topSheet = () => open[open.length - 1]?.sheet ?? null;
 export function sheet(title: string, draw: (body: HTMLElement, s: Sheet) => void, o: { kind?: string; onclose?: () => void; locked?: boolean; label?: string } = {}): Sheet {
@@ -32,9 +34,11 @@ export function sheet(title: string, draw: (body: HTMLElement, s: Sheet) => void
   const s: Sheet = {
     root, body,
     draw: () => { const y = page.scrollTop, a = document.activeElement as HTMLElement | null, key = a && body.contains(a) ? a.dataset.key ?? a.textContent : null; body.replaceChildren(); draw(body, s); page.scrollTop = y; if (key) [...body.querySelectorAll<HTMLElement>("button,input,select,[tabindex]")].find((x) => (x.dataset.key ?? x.textContent) === key)?.focus({ preventScroll: true }); },
-    close: () => { const k = open.findIndex((x) => x.sheet === s); if (k < 0) return; const [was] = open.splice(k, 1); root.classList.add("going"); setTimeout(() => root.remove(), calm() ? 0 : 160); (was.back?.isConnected ? was.back : null)?.focus({ preventScroll: true }); o.onclose?.(); document.dispatchEvent(new Event("sheets")); },
+    close: () => { const k = open.findIndex((x) => x.sheet === s); if (k < 0) return; const [was] = open.splice(k, 1); root.classList.add("going"); setTimeout(() => root.remove(), calm() ? 0 : 160); (was.back?.isConnected ? was.back : null)?.focus({ preventScroll: true }); o.onclose?.(); document.dispatchEvent(new Event("sheets"));
+      // The button that opened this may have been drawn anew: then its twin gets the focus.
+      const name = was.back?.textContent?.replace(/\d+/g, ""); if (!open.length && name && was.back !== document.body && !was.back?.isConnected) [...document.querySelectorAll<HTMLElement>("#ui button:not(.veil *)")].find((x) => x.textContent?.replace(/\d+/g, "") === name)?.focus({ preventScroll: true }); },
   };
-  open.push({ sheet: s, back: document.activeElement as HTMLElement | null, locked: !!o.locked });
+  open.push({ sheet: s, back: document.activeElement === document.body ? pressed : (document.activeElement as HTMLElement | null), locked: !!o.locked });
   $("#ui").append(root);
   s.draw();
   head.focus({ preventScroll: true });
@@ -56,6 +60,7 @@ addEventListener("keydown", (e) => {
 
 /** A gamepad moves through the menus as well. */
 let padWas: boolean[] = [];
+let padHold: HTMLElement | null = null;
 export function padMenus() {
   const p = [...(navigator.getGamepads?.() ?? [])].find((x) => x?.connected);
   if (!p) return;
@@ -64,9 +69,14 @@ export function padMenus() {
   if (hit(1)) press("Escape");
   const top = topSheet(), where = top?.root ?? $("#ui");
   const list = [...where.querySelectorAll<HTMLElement>("button:not(:disabled),select,input")].filter((x) => x.offsetParent !== null), at = list.indexOf(document.activeElement as HTMLElement);
+  // Left and right turn a slider or a choice; everywhere else they walk like up and down.
+  const a = document.activeElement, dial = a instanceof HTMLSelectElement || (a instanceof HTMLInputElement && a.type === "range") ? a : null;
+  if (dial && (hit(14) || hit(15))) { const way = hit(15) ? 1 : -1; if (dial instanceof HTMLSelectElement) dial.selectedIndex = Math.max(0, Math.min(dial.options.length - 1, dial.selectedIndex + way)); else if (way > 0) dial.stepUp(); else dial.stepDown(); for (const t of ["input", "change"]) dial.dispatchEvent(new Event(t, { bubbles: true })); padWas = now; return; }
   if (hit(12) || hit(14)) list[(at - 1 + list.length) % list.length]?.focus();
   if (hit(13) || hit(15)) list[(at + 1) % list.length]?.focus();
-  if (hit(0)) (document.activeElement as HTMLElement)?.click?.();
+  // A button that wants to be held gets a finger that stays down.
+  if (hit(0) && a instanceof HTMLElement) { padHold = a; a.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 99 })); }
+  if (!now[0] && padHold) { const was = padHold; padHold = null; was.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 99 })); was.click(); }
   padWas = now;
 }
 

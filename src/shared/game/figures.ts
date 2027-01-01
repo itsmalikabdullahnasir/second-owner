@@ -20,7 +20,7 @@ export function figuresOf(s: Spec): Figures {
   let watts = 0; const curve: [number, number][] = [];
   for (let r = 1000; r <= s.redline; r += 100) { const w = torqueAt(s, r) * (1 + s.boost * Math.min(1, r / 3600)) * r / 9549; curve.push([r, w * 1.341]); watts = Math.max(watts, w); }
   const base = s.a + s.b;
-  let v = 0, t = 0, x = 0, sprint = 99, gear = 0, wait = 0, top = 0; const run: [number, number][] = [[0, 0]];
+  let v = 0, t = 0, sprint = 99, gear = 0, wait = 0, top = 0; const run: [number, number][] = [[0, 0]];
   while (t < 60) {
     const dt = 0.02, rpm = Math.max(s.idle * 1.6, (v / s.radius) * s.gears[gear] * s.final * 9.549);
     if (rpm > s.redline * 0.97 && gear < s.gears.length - 1) { gear++; wait = s.shiftTime; }
@@ -28,7 +28,7 @@ export function figuresOf(s: Spec): Figures {
     if ((wait -= dt) <= 0 && rpm <= s.redline * 1.01) push = (torqueAt(s, rpm) * (1 + s.boost * Math.min(1, t / (s.lag + 0.3))) * s.gears[gear] * s.final * 0.9) / s.radius;
     const acc = Math.max(0, push / s.mass), shift = (acc * s.cg) / base, front = (s.b / base) * G - shift, rear = (s.a / base) * G + shift;
     const hold = s.drive === "front" ? front * s.grip[0] : s.drive === "rear" ? rear * s.grip[1] : front * s.grip[0] + rear * s.grip[1];
-    v += (Math.min(acc, hold) - (s.drag * v * v * 0.6) / s.mass - 0.012 * s.roll * G) * dt; v = Math.max(0, v); x += v * dt; t += dt;
+    v += (Math.min(acc, hold) - (s.drag * v * v * 0.6) / s.mass - 0.012 * s.roll * G) * dt; v = Math.max(0, v); t += dt;
     if (v >= 27.78 && sprint === 99) sprint = t;
     if (Math.round(t * 50) % 12 === 0 && t <= 24) run.push([t, v * 3.6]);
     top = Math.max(top, v);

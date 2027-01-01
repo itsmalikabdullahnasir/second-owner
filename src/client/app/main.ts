@@ -114,6 +114,8 @@ async function visit(name: string, cars: Car[], tools: string[]) {
 function stepHome() { if (!visiting) return; visiting = ""; garage.tagsOn = true; garage.active = ""; stage.grade.uniforms.fade.value = 0.02; garage.home(); void garage.sync(store.state).then(frameUi); frameUi(); }
 
 function frameUi() {
+  const plain = (x: Element | null) => x?.textContent?.replace(/\d+/g, "") ?? "", at = document.activeElement, was = at && (drawer?.contains(at) || top?.contains(at) || goal?.contains(at)) ? plain(at) : "";
+  if (was) queueMicrotask(() => { if (document.activeElement === document.body) [...document.querySelectorAll<HTMLElement>("#ui button:not(.veil *)")].find((x) => plain(x) === was)?.focus({ preventScroll: true }); });
   top?.remove(); drawer?.remove(); goal?.remove(); top = drawer = goal = null;
   if (where !== "garage") return;
   const s = store.state, w = weatherAt(s.day, s.hour), car = store.car(garage.active);

@@ -177,7 +177,7 @@ export class Trip {
       const ring = land.roads.find((r) => r.id === "ring")!, back = k % 2 === 1, pts: P[] = []; for (let i = 0; i < ring.count; i += 6) pts.push([ring.x[i], ring.z[i]]); if (back) pts.reverse();
       const track = pathTrack(land, `traffic${k}`, "", pts, 1.7, true, 1, 1, true); track.left.fill(4.6); track.right.fill(4.6); const c = rivalCar({ name: `traffic ${k}`, body: (["minnow", "drover", "minnow", "corrin"] as const)[k], tune: 0, colour: ["#86a9b8", "#4b5358", "#d9c27a", "#5c6b3f"][k] }, "D", 1), i = Math.floor(track.count * (0.14 + k * 0.24)), v = await this.drive.add(lookFor(c), track.x[i] - track.dz[i] * 1.9, track.z[i] + track.dx[i] * 1.9, Math.atan2(track.dx[i], track.dz[i])); this.ears.voice(v, planOf(c)); const p = new Pilot(v.sim, track, { ...NATURES.careful, pace: 0.6, slips: 0 }, rng(k + 3), this.wet); p.lane = -1.9; p.cap = 14 + k; this.traffic.push({ p, v });
     }
-    let near = "", total = lengthOf([[0, 0]]); void total; let place = "", since = 0;
+    let near = "", place = "", since = 0;
     if (s.count.km < 1) setTimeout(() => this.hud.call("Your car. Your road.", this.drive.input.device === "touch" ? "Thumb left to steer, pedals right" : "W or ↑ to go, C for the camera", 5), 400);
     this.mode = {
       marks: () => [{ x: 0, z: -520, kind: "home" }, ...[...(this.friends?.list.values() ?? [])].filter((f) => f.past.length).map((f) => ({ x: f.view.position.x, z: f.view.position.z, heading: headingOf(f.view.sim.body), kind: "car" as const, colour: SEATS[f.m.seat] })), ...met.map((m) => ({ x: m.x, z: m.z, kind: "rival" as const, colour: m.r.colour })), ...sheds.filter((x) => !this.store.state.spots.includes(x.id) && Math.hypot(x.at[0] - this.drive.me.position.x, x.at[1] - this.drive.me.position.z) < 330).map((x) => ({ x: x.at[0], z: x.at[1], kind: "find" as const }))],
@@ -222,7 +222,7 @@ export class Trip {
   /** The short road beside the garage: pull away, brake, and compare with the last time. */
   private startTest() {
     const [fx, fz] = PLACES.test.from, a = nearestRoad(this.land, fx, fz), way = route(this.land, [a.x, a.z], PLACES.test.to), hd = Math.atan2(way[2][0] - way[0][0], way[2][1] - way[0][1]); this.drive.sim.place(this.drive.me.sim, a.x, a.z, hd);
-    let phase = 0, t = 0, sprint = 0, stop = 0, from: [number, number] = [0, 0], v0 = 0, top = 0, side = 0, over = false; const c = this.car!, now = figuresOf(this.drive.me.sim.car.spec), begin = [a.x, a.z];
+    let phase = 0, t = 0, sprint = 0, stop = 0, from: [number, number] = [0, 0], v0 = 0, top = 0, over = false; const c = this.car!, now = figuresOf(this.drive.me.sim.car.spec), begin = [a.x, a.z];
     const flag = way.find((q) => Math.hypot(q[0] - a.x, q[1] - a.z) > 255) ?? way[way.length - 1]; this.prop(beacon(this.land, ...flag, 0x1f4d3f)); this.hud.call("Full gas to the flag", "Then brake as hard as you can", 4);
     const best = JSON.parse(localStorage.getItem("second-owner/tests") ?? "{}") as Record<string, { sprint: number; stop: number; f: Figures }>, old = best[c.id];
     this.mode = {
@@ -233,7 +233,6 @@ export class Trip {
         if (phase === 2 && this.drive.me.sim.input.brake > 0.5) { phase = 3; v0 = v; from = [b.position[0], b.position[2]]; }
         if (phase === 3 && v < 0.6 && !over) { over = true; stop = (Math.hypot(b.position[0] - from[0], b.position[2] - from[1]) * 22.22 ** 2) / Math.max(25, v0 * v0); best[c.id] = { sprint, stop, f: now }; localStorage.setItem("second-owner/tests", JSON.stringify(best));
           this.result("The test road", "NOTED", () => add(h("div", { class: "stack" }), h("p", { class: "hand" }, old ? sentence(old.f, now) : "The first numbers of this car. Change something, then come back."), h("table", null, h("tr", null, h("th", null, ""), old && h("th", null, "Last time"), h("th", null, "Today")), three("0 to 80 km/h", old?.sprint, sprint, (x) => (x ? `${x.toFixed(1)} s` : "not reached")), three("80 to 0, in metres", old?.stop, stop, (x) => `${x.toFixed(1)} m`), three("Holds on in bends", old?.f.corner, now.corner, (x) => `${x.toFixed(2)} g`), three("Weight", old?.f.mass, now.mass, (x) => `${Math.round(x)} kg`)), h("div", { style: "max-width:430px" }, runGraph(old ? old.f.run : now.run, old ? now.run : null, "seconds", "km/h")), old && h("p", { class: "quiet" }, "Pencil is last time, ink is today.")), { kind: "test", car: c.id }, "Drive it again"); }
-        void side;
       },
       frame: () => this.hud.slip(`Test road<div class="pos"><b>${(sprint || t).toFixed(1)}</b> s</div>0 to 80 km/h${sprint ? " reached" : ""}`),
     };
