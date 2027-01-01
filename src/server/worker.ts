@@ -1,7 +1,9 @@
 import { Ledger, letters } from "./ledger.ts";
 import { Room } from "./room.ts";
 
-export interface Env { LEDGER: DurableObjectNamespace<Ledger>; ROOM: DurableObjectNamespace<Room>; ASSETS: Fetcher; TEST_KEY?: string; SEAT_MS?: string }
+/** The address most people use. Its relay (api/relay.ts) tells us with a key for whom it speaks. */
+const FRONT = "https://second-owner.vercel.app";
+export interface Env { LEDGER: DurableObjectNamespace<Ledger>; ROOM: DurableObjectNamespace<Room>; ASSETS: Fetcher; TEST_KEY?: string; RELAY_KEY?: string; SEAT_MS?: string }
 export { Ledger, Room };
 
 const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -12,8 +14,8 @@ export default {
     const url = new URL(req.url), path = url.pathname;
     if (!path.startsWith("/api/")) return env.ASSETS.fetch(req);
     // Only this site's own pages may talk to the book.
-    const origin = req.headers.get("origin"); if (origin && origin !== url.origin && !/^http:\/\/(localhost|127\.0\.0\.1):/.test(origin)) return json({ why: "Not from here." }, 403);
-    const ledger = env.LEDGER.get(env.LEDGER.idFromName("book")), from = req.headers.get("cf-connecting-ip") ?? "local";
+    const origin = req.headers.get("origin"); if (origin && origin !== url.origin && origin !== FRONT && !/^http:\/\/(localhost|127\.0\.0\.1):/.test(origin)) return json({ why: "Not from here." }, 403);
+    const ledger = env.LEDGER.get(env.LEDGER.idFromName("book")), relay = !!env.RELAY_KEY && req.headers.get("x-relay") === env.RELAY_KEY, from = (relay && req.headers.get("x-from")) || (req.headers.get("cf-connecting-ip") ?? "local");
     try {
       if (path === "/api/health") return json({ ok: true, now: Date.now() });
       if (path.startsWith("/api/room/") && req.headers.get("upgrade") === "websocket") {

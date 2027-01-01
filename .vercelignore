@@ -1,0 +1,9 @@
+art/cache
+art/out
+art/cars
+art/garage
+tests
+.wrangler
+dist
+.env*
+.dev.vars

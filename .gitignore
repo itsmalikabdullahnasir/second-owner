@@ -11,3 +11,6 @@ test-results
 playwright-report
 *.blend1
 __pycache__
+.vercel
+
+.vercel
