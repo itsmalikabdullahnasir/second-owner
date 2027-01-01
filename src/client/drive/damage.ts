@@ -8,6 +8,9 @@ export class Damage {
   private last = -9; private touched = -9; light = false; car: SimCar;
   onBreak: ((what: "glass" | "lamp") => void) | null = null;
   constructor(car: SimCar, light: boolean) { this.car = car; this.light = light; }
+  keep() { const c = this.car.car.harm; return { harm: structuredClone(this.harm), touches: this.touches, total: this.total, last: this.last, touched: this.touched, car: { ...c, suspension: [...c.suspension] as typeof c.suspension } }; }
+  /** Back to an earlier moment. The dents are beaten out by the same hand that made them. */
+  back(k: ReturnType<Damage["keep"]>) { const km = k.harm.km; this.harm = { ...structuredClone(k.harm), km }; this.touches = k.touches; this.total = k.total; this.last = k.last; this.touched = k.touched; this.fresh = true; }
   hit(h: Hit, time: number) {
     if (h.car !== this.car) return;
     if (h.other && h.power > 0.35 && time - this.touched > 1.2) { this.touches++; this.touched = time; }

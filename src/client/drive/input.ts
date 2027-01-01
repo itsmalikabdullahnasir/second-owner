@@ -1,10 +1,10 @@
 import type { Car, Controls } from "../../shared/vehicle.ts";
 
-export const ACTIONS = ["throttle", "brake", "left", "right", "handbrake", "up", "down", "camera", "reset", "lights", "horn", "look", "pause", "map"] as const;
+export const ACTIONS = ["throttle", "brake", "left", "right", "handbrake", "up", "down", "camera", "reset", "lights", "horn", "look", "pause", "map", "rewind"] as const;
 export type Action = (typeof ACTIONS)[number];
 export const KEYS: Record<Action, string[]> = {
   throttle: ["KeyW", "ArrowUp"], brake: ["KeyS", "ArrowDown"], left: ["KeyA", "ArrowLeft"], right: ["KeyD", "ArrowRight"], handbrake: ["Space"],
-  up: ["KeyE", "ShiftLeft"], down: ["KeyQ", "ControlLeft"], camera: ["KeyC"], reset: ["KeyR"], lights: ["KeyL"], horn: ["KeyH"], look: ["KeyB"], pause: ["Escape", "KeyP"], map: ["KeyM"],
+  up: ["KeyE", "ShiftLeft"], down: ["KeyQ", "ControlLeft"], camera: ["KeyC"], reset: ["KeyR"], lights: ["KeyL"], horn: ["KeyH"], look: ["KeyB"], pause: ["Escape", "KeyP"], map: ["KeyM"], rewind: ["KeyZ", "Backspace"],
 };
 export interface Touch { steer: number; throttle: number; brake: number; handbrake: number; active: boolean }
 
@@ -15,6 +15,10 @@ export class Input {
   private held = new Set<string>();
   private pressed = new Set<Action>();
   private buttons: boolean[] = [];
+  private padBack = false;
+  /** The round arrow on the glass, held down. */
+  backTouch = false;
+  get rewinding() { return this.down("rewind") || this.padBack || this.backTouch; }
   private steer = 0;
   private pedal = 0;
   device: "keys" | "pad" | "touch" = "keys";
@@ -26,7 +30,7 @@ export class Input {
       if (e.repeat) { if (this.owns(e.code)) e.preventDefault(); return; }
       this.held.add(e.code);
       this.device = "keys";
-      for (const a of ACTIONS) if (this.keys[a].includes(e.code)) { this.pressed.add(a); if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault(); }
+      for (const a of ACTIONS) if (this.keys[a].includes(e.code)) { this.pressed.add(a); if (e.code.startsWith("Arrow") || e.code === "Space" || e.code === "Backspace") e.preventDefault(); }
     });
     target.addEventListener("keyup", (e) => this.held.delete(e.code));
     target.addEventListener("blur", () => this.held.clear());
@@ -54,7 +58,7 @@ export class Input {
       if (this.device === "pad") {
         want = -Math.sign(x) * Math.abs(x) ** 1.5; throttle = b(7); brake = b(6); handbrake = b(0); up = b(5) > 0.5; down = b(4) > 0.5; direct = true;
         const once = (i: number, a: Action) => { const now = b(i) > 0.5; if (now && !this.buttons[i]) this.pressed.add(a); this.buttons[i] = now; };
-        once(3, "camera"); once(8, "reset"); once(9, "pause"); once(12, "lights"); once(2, "horn");
+        once(3, "camera"); once(8, "reset"); once(9, "pause"); once(12, "lights"); once(2, "horn"); once(1, "rewind"); this.padBack = b(1) > 0.5;
       }
     }
     if (this.touch.active) { this.device = "touch"; want = this.touch.steer; throttle = this.touch.throttle; brake = this.touch.brake; handbrake = this.touch.handbrake; direct = true; }

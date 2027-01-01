@@ -6,6 +6,7 @@ import type { Spec } from "../../shared/vehicle.ts";
 import { rng } from "../../shared/world/town.ts";
 import { sound } from "../audio/sound.ts";
 import type { Trip } from "../app/road.ts";
+import { plain, type Memory } from "./rewind.ts";
 import type { CarView } from "./carview.ts";
 import { clock } from "./hud.ts";
 import type { Mark } from "./map.ts";
@@ -39,6 +40,11 @@ export class LapRace implements Mode {
   constructor(trip: Trip, track: Track, laps: number, end: (r: RaceResult) => void) {
     this.trip = trip; this.track = track; this.laps = laps; this.end = end; this.signs = new Signs(trip.land, track, trip.store.settings.line); trip.world.scene.add(this.signs.group); this.limit = new Float32Array(0);
   }
+  /** What a race remembers of a moment, so that time can be turned back. */
+  memory: Memory = {
+    keep: () => ({ race: plain({ time: this.time, wrong: this.wrong, lost: this.lost }), last: this.trip.lastLap, all: this.racers.map((r) => ({ me: plain({ finish: r.finish, best: r.best, lapAt: r.lapAt, laps: r.laps, stuck: r.stuck }), way: plain(r.progress), pilot: r.pilot && plain(r.pilot) })) }),
+    back: (k) => { const w = k as { race: object; last: boolean; all: { me: object; way: object; pilot: object | null }[] }; Object.assign(this, w.race); this.trip.lastLap = w.last; this.racers.forEach((r, i) => { const o = w.all[i]; if (!o) return; Object.assign(r, o.me); Object.assign(r.progress, o.way); if (r.pilot && o.pilot) Object.assign(r.pilot, o.pilot); }); },
+  };
   /** Takes somebody up again who was away for a moment. */
   resume(distance: number) { const t = this.track, k = Math.max(0, Math.round((distance / t.length) * t.count)) % t.count; this.trip.drive.sim.place(this.me.view.sim, t.x[k], t.z[k], Math.atan2(t.dx[k], t.dz[k])); this.me.progress.start(t.x[k], t.z[k], distance); this.me.laps = Math.floor(distance / t.length); }
   join(view: CarView, name: string, colour: string, slot: number, nature?: string): Racer {
