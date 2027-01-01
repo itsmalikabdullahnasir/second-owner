@@ -136,10 +136,17 @@ function home(t: Trio, b: House, deep: number, open: [left: boolean, right: bool
 function loft(t: Trio, b: House) {
   const r = rng(b.seed), { shell: s, fine: f } = t, X = b.w / 2, Z = b.d / 2, wood: Mat = { layer: WALL.wood, tint: b.tint, size: 2 }, trim = plain(0xf1ecdf, 0.7), paint = plain(SHUTTERS[b.seed % 6], 0.5), rise = b.w * 0.55;
   at(t, b.x, b.y, b.z, b.turn); s.box(0, b.h / 2, 0, X, b.h / 2, Z, wood, "td"); at(t, b.x, b.y, b.z, b.turn + Math.PI / 2); gable(s, b.d, b.w, b.h, rise, wood, { layer: WALL.slate, tint: 0xb9a99a, size: 2.2 }, 0.2, 0.25); at(t, b.x, b.y, b.z, b.turn);
-  for (const [y, h] of [[1.15, 1.1], [b.h * 0.62, 0.85]] as const) { s.box(0, y, Z + 0.03, 0.75, h, 0.04, paint, "b"); for (const u of [-0.78, 0.78]) f.box(u, y, Z + 0.05, 0.06, h + 0.06, 0.05, trim, "b"); f.box(0, y + h, Z + 0.05, 0.84, 0.06, 0.05, trim, "b"); f.box(0, y, Z + 0.08, 0.02, h, 0.01, IRON, "b"); }
-  for (const u of [-X, X]) s.box(u, b.h / 2, Z, 0.09, b.h / 2, 0.06, trim, "bd"); windowAt(t, 0, b.h + rise * 0.32, Z, 0.55, 0.55, trim, r, { sill: false });
-  s.box(0, b.h + rise * 0.72, Z + 0.45, 0.07, 0.08, 0.6, wood, ""); f.pipe(0, b.h * 0.62, b.h + rise * 0.72, Z + 0.9, 0.015, IRON, 4);
-  const ring = plain(0xf0642f, 0.6); for (let q = 0; q < 10; q++) { const a = (q / 10) * 6.283, e = ((q + 1) / 10) * 6.283, p = (c: number, o: number): V3 => [-1.45 + Math.sin(c) * o, 1.6 + Math.cos(c) * o, Z + 0.07]; f.face([p(a, 0.19), p(a, 0.34), p(e, 0.34), p(e, 0.19)], q % 5 < 1 ? trim : ring); f.face([p(e, 0.19), p(e, 0.34), p(a, 0.34), p(a, 0.19)], q % 5 < 1 ? trim : ring); }
+  const ring = plain(0xf0642f, 0.6), lamp = plain(0xffd9a0, 0.4, 0, 1);
+  // Both ends are worked from: one at the water, one at the road.
+  for (const side of [0, 1]) {
+    at(t, b.x, b.y, b.z, b.turn + side * Math.PI);
+    for (const [y, h] of [[1.15, 1.1], [b.h * 0.62, 0.85]] as const) { s.box(0, y, Z + 0.03, 0.75, h, 0.04, paint, "b"); for (const u of [-0.78, 0.78]) f.box(u, y, Z + 0.05, 0.06, h + 0.06, 0.05, trim, "b"); f.box(0, y + h, Z + 0.05, 0.84, 0.06, 0.05, trim, "b"); f.box(0, y, Z + 0.08, 0.02, h, 0.01, IRON, "b"); for (const u of [-0.5, 0.5]) f.box(0, y + u * h, Z + 0.08, 0.7, 0.035, 0.015, IRON, "b"); }
+    for (const u of [-X, X]) s.box(u, b.h / 2, Z, 0.09, b.h / 2, 0.06, trim, "bd"); windowAt(t, 0, b.h + rise * 0.32, Z, 0.55, 0.55, trim, r, { sill: false });
+    for (const u of [-1.5, 1.5]) windowAt(t, u, b.h * 0.62, Z, 0.6, 0.8, trim, r, { sill: false });
+    s.box(0, b.h + rise * 0.72, Z + 0.45, 0.07, 0.08, 0.6, wood, ""); f.pipe(0, b.h * 0.62, b.h + rise * 0.72, Z + 0.9, 0.015, IRON, 4);
+    f.box(1.25, 2.25, Z + 0.14, 0.09, 0.12, 0.09, lamp); f.box(1.25, 2.4, Z + 0.12, 0.14, 0.03, 0.14, IRON);
+    if ((b.seed + side) % 2) for (let q = 0; q < 10; q++) { const a = (q / 10) * 6.283, e = ((q + 1) / 10) * 6.283, p = (c: number, o: number): V3 => [-1.45 + Math.sin(c) * o, 1.5 + Math.cos(c) * o, Z + 0.07]; f.face([p(a, 0.19), p(a, 0.34), p(e, 0.34), p(e, 0.19)], q % 5 < 1 ? trim : ring); f.face([p(e, 0.19), p(e, 0.34), p(a, 0.34), p(a, 0.19)], q % 5 < 1 ? trim : ring); }
+  }
 }
 
 function church(t: Trio, b: House) {
