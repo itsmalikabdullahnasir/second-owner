@@ -57,8 +57,10 @@ export function grassMesh(uniforms: Record<string, THREE.IUniform>, count: numbe
   mesh.receiveShadow = true;
   mesh.onBeforeRender = (_r, _s, camera) => { at.value.set(camera.matrixWorld.elements[12], camera.matrixWorld.elements[14]); };
   // Only tufts in front of the camera that stand on real grass are handed to the graphics card.
+  let skip = false;
   mesh.userData.update = (camera: THREE.PerspectiveCamera) => {
-    const e = camera.matrixWorld.elements, ex = e[12], ez = e[14], l = Math.hypot(e[8], e[10]) || 1, fx = -e[8] / l, fz = -e[10] / l, flat = Math.abs(e[9]) < 0.5, side = Math.tan((camera.fov * Math.PI) / 360) * camera.aspect * 1.25, far = reach * reach; let n = 0;
+    if ((skip = !skip)) return;
+    const e = camera.matrixWorld.elements, ex = e[12], ez = e[14], l = Math.hypot(e[8], e[10]) || 1, fx = -e[8] / l, fz = -e[10] / l, flat = Math.abs(e[9]) < 0.5, side = Math.tan((camera.fov * Math.PI) / 360) * camera.aspect * 1.35, far = reach * reach; let n = 0;
     for (let k = 0; k < count; k++) {
       const q = k * 4, x = all[q + 2] + span * Math.floor((ex - all[q + 2]) / span + 0.5), z = all[q + 3] + span * Math.floor((ez - all[q + 3]) / span + 0.5), dx = x - ex, dz = z - ez; if (dx * dx + dz * dz > far) continue;
       if (flat) { const on = dx * fx + dz * fz; if (on < -1 || Math.abs(dx * fz - dz * fx) > on * side + 1.5) continue; }

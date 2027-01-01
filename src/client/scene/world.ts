@@ -57,6 +57,7 @@ export class WorldView {
   private fine: { mesh: THREE.Mesh; reach: number }[] = [];
   /** How much of its usual distance small things are drawn at. */
   far = 1;
+  private turn = 0;
   private fleet: { mesh: THREE.InstancedMesh; list: typeof MOORINGS }[] = [];
   private beam = lightBeam();
   headlight = new THREE.SpotLight(0xffe6bd, 0, 130, 0.5, 0.7, 0.9);
@@ -107,6 +108,8 @@ export class WorldView {
       v.lights.push(l);
       v.scene.add(l);
     }
+    // What never moves need not be asked in every picture where it is.
+    v.scene.updateMatrixWorld(true); const moves = new Set<THREE.Object3D>([v.sun, v.sun.target, v.headlight, v.headlight.target, v.beam, v.ground.group, ...(v.grass ? [v.grass] : []), ...v.lights]); for (const o of v.scene.children) if (!moves.has(o)) o.updateMatrixWorld = () => undefined;
     await v.setSky(SKIES.overcast);
     return v;
   }
@@ -138,8 +141,9 @@ export class WorldView {
     this.ground.update(camera);
     this.grass?.userData.update(camera);
     this.trees.update(camera);
-    for (const f of this.fine) f.mesh.visible = f.mesh.geometry.boundingSphere!.center.distanceTo(camera.position) < f.mesh.geometry.boundingSphere!.radius + f.reach * this.far;
-    if (camera.position.z < -380) this.rock();
+    // Where small things begin and end changes slowly: a few squares in each picture are enough.
+    for (let n = Math.ceil(this.fine.length / 8); n > 0; n--) { const f = this.fine[(this.turn = (this.turn + 1) % this.fine.length)]; f.mesh.visible = f.mesh.geometry.boundingSphere!.center.distanceTo(camera.position) < f.mesh.geometry.boundingSphere!.radius + f.reach * this.far; }
+    if (camera.position.z < -380 && (this.turn & 1)) this.rock();
     this.beam.visible = this.weather.night.value > 0.3; if (this.beam.visible) this.beam.rotation.y = this.weather.time.value * 0.6;
     // Move the shadow in whole texels, so that its edges do not crawl.
     const texel = 68 / this.sun.shadow.mapSize.x;
