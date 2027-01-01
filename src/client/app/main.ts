@@ -74,10 +74,12 @@ function tunes() { const m = !store.settings.radio || where === "title" ? "off" 
 let tuned = "", carrying = false;
 // ---- first page ----
 function title() {
-  where = "title"; garage.tagsOn = false; garage.around(3.9, 0.62, 0.95);
+  where = "title"; garage.tagsOn = false; const wide = innerWidth > innerHeight * 1.2, c = garage.mainAt;
+  // On a wide screen the name board hangs on the left and the car stands beside it.
+  garage.around(wide ? 4.5 : 3.9, 0.62, 0.95, wide ? new THREE.Vector3(c.x - 1.35 * Math.cos(0.62), 0.62, c.z + 1.35 * Math.sin(0.62)) : undefined, 2.2, 6);
   const known = !store.fresh || store.n > 0;
   const go = () => { t.remove(); sound.play("door"); enter(); if (!known) garage.walkTo([4.6, 1.68, 5.0], [1.2, 0.8, -0.6], 1.6); };
-  const t = h("div", { class: "title" }, h("h1", null, "Second", h("br"), "Owner"), h("p", null, known ? `${dayOf(store.state.day)}. The kettle is still warm.` : "Your uncle left you a garage, a wreck, and a log book with five pages missing."), h("div", { class: "row" }, h("button", { class: "enamel", style: "font-size:32px;padding:16px 28px 14px", onclick: go }, known ? "Open the garage" : "Take the key"), h("button", { class: "tape", onclick: () => settings() }, "Settings")));
+  const t = h("div", { class: "title" }, h("div", { class: "nameboard" }, h("h1", null, "Second", h("br"), "Owner"), h("p", null, known ? `${dayOf(store.state.day)}. The kettle is still warm.` : "Your uncle left you a garage, a wreck, and a log book with five pages missing."), h("div", { class: "row" }, h("button", { class: "enamel", style: "font-size:32px;padding:16px 28px 14px", onclick: go }, known ? "Open the garage" : "Take the key"), h("button", { class: "tape", onclick: () => settings() }, "Settings"))));
   ui.append(t); t.querySelector("button")!.focus({ preventScroll: true });
 }
 
