@@ -1,5 +1,6 @@
 import { beforeAll, expect, test } from "vitest";
 import { BODIES } from "../src/shared/bodies.ts";
+import type { GroundPoint } from "../src/shared/vehicle.ts";
 import { DT, headingOf, loadPhysics, Sim, type SimCar } from "../src/shared/sim.ts";
 import { apply, freePoints, HIDEOUTS, newCareer, starsOf, type Action, type State } from "../src/shared/game/career.ts";
 import { CHAIN_TOP, FEATS, PERKS, pointsFor, skillsFrom, starsFor, TOP_STARS } from "../src/shared/game/feats.ts";
@@ -9,7 +10,7 @@ import { buildLand, groundOf } from "../src/shared/world/land.ts";
 import { buildTown } from "../src/shared/world/town.ts";
 import { rampMesh, rampsOn, withRamps } from "../src/shared/world/ramps.ts";
 
-const land = buildLand(), town = buildTown(land), flat = groundOf(land), ramps = rampsOn(flat);
+const land = buildLand(), town = buildTown(land), flat = groundOf(land), ramps = rampsOn(flat), spot: GroundPoint = { y: 0, nx: 0, ny: 1, nz: 0, surface: "asphalt", water: 0 };
 beforeAll(loadPhysics);
 const look = (o: Partial<Look> = {}): Look => ({ speed: 20, angle: 0, wheels: 4, upright: true, yaw: 0, blow: 0, others: [], ...o });
 const run = (c: Chain, seconds: number, o: Partial<Look>) => { const all = []; for (let t = 0; t < seconds; t += 1 / 30) all.push(...c.tick(1 / 30, look(o))); return all; };
@@ -45,9 +46,9 @@ test("a life from before there were stars goes on", () => { const old = newCaree
 test("every ramp can be jumped by a small car and by the fastest one, and they land on their wheels", () => {
   for (const r of ramps) for (const [body, v] of [["minnow", 27], ["rook", 36]] as const) {
     const sim = new Sim(withRamps(flat, ramps)); sim.level = 1; for (const b of town.blocks) if (Math.hypot(b.x - r.x, b.z - r.z) < 240) sim.addBlock(b); for (const q of ramps) { const m = rampMesh(q); sim.addMesh(m.points, m.index); }
-    const c = sim.addCar(BODIES[body], BODIES[body].spec, 0, 0, 0), w = new FeatWatch(land, ramps), said: Said[] = []; sim.place(c, r.x - r.sin * 75, r.z - r.cos * 75, r.turn, v); c.car.gear = 3; let blow = 0;
-    for (let k = 0; k < 6.5 / DT; k++) { c.input.throttle = k < 300 ? 0.6 : 0; c.input.brake = said.some((x) => x.at === "end") ? 0.5 : 0; sim.step(); for (const h of sim.hits) if (Math.abs(h.from[1]) < 0.7) blow = Math.max(blow, h.power); if (k % 4 === 0) said.push(...w.tick(DT * 4, move(c))); }
-    const end = said.find((x) => x.at === "end" && x.feat === r.feat); expect(end, `${r.feat.id} ${body}: ${JSON.stringify(said)}`).toBeTruthy(); expect(starsFor(r.feat, (end as { value: number }).value), `${r.feat.id} ${body}`).toBeGreaterThanOrEqual(body === "rook" ? 2 : 1); expect(move(c).upright).toBe(true); expect(blow, `${r.feat.id} ${body}`).toBeLessThan(2); sim.free();
+    const c = sim.addCar(BODIES[body], BODIES[body].spec, 0, 0, 0), w = new FeatWatch(land, ramps), said: Said[] = []; sim.place(c, r.x - r.sin * 75, r.z - r.cos * 75, r.turn, v); c.car.gear = 3; let blow = 0, hop = 0, landed = false;
+    for (let k = 0; k < 6.5 / DT; k++) { c.input.throttle = k < 300 ? 0.6 : 0; c.input.brake = said.some((x) => x.at === "end") ? 0.5 : 0; sim.step(); for (const h of sim.hits) if (Math.abs(h.from[1]) < 0.7) blow = Math.max(blow, h.power); if (k % 4 === 0) said.push(...w.tick(DT * 4, move(c))); landed ||= said.some((x) => x.at === "end"); if (landed) hop = Math.max(hop, c.body.position[1] - flat(c.body.position[0], c.body.position[2], spot).y); }
+    expect(hop, `${r.feat.id} ${body} bounces`).toBeLessThan(0.9); const end = said.find((x) => x.at === "end" && x.feat === r.feat); expect(end, `${r.feat.id} ${body}: ${JSON.stringify(said)}`).toBeTruthy(); expect(starsFor(r.feat, (end as { value: number }).value), `${r.feat.id} ${body}`).toBeGreaterThanOrEqual(body === "rook" ? 2 : 1); expect(move(c).upright).toBe(true); expect(blow, `${r.feat.id} ${body}`).toBeLessThan(2); sim.free();
   }
 }, 60_000);
 test("cameras, bends and stretches count from both ends", () => {

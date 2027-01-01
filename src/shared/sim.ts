@@ -38,6 +38,9 @@ export interface SimCar {
   /** Moved from outside, as another player's car. */
   ghost: boolean;
   scrape: number;
+  /** Seconds in the air, and seconds since a real landing. */
+  flown: number;
+  down: number;
 }
 
 export interface Moment { body: Body; rest: Omit<Car, "wheels" | "harm" | "spec">; wheels: Car["wheels"][number][]; harm: Harm }
@@ -99,7 +102,7 @@ export class Sim {
       rigid,
     );
     const car: SimCar = {
-      id: this.next++, car: newCar(spec, harm), sheet, rigid, collider, input: { ...REST }, help: { ...ALL_HELP }, ghost, scrape: 0,
+      id: this.next++, car: newCar(spec, harm), sheet, rigid, collider, input: { ...REST }, help: { ...ALL_HELP }, ghost, scrape: 0, flown: 0, down: 9,
       body: { position: [...position], rotation: q, velocity: [0, 0, 0], spin: [0, 0, 0] }, past: { position: [...position], rotation: [...q] },
     };
     car.car.wheels.forEach((w, i) => (w.squeeze = (spec.mass * 9.81 * (i < 2 ? spec.b : spec.a)) / (spec.a + spec.b) / 2 / spec.spring[i < 2 ? 0 : 1]));
@@ -136,7 +139,7 @@ export class Sim {
     const b = m.body, [x, y, z] = b.position, [qx, qy, qz, qw] = b.rotation;
     c.rigid.setTranslation({ x, y, z }, true); c.rigid.setRotation({ x: qx, y: qy, z: qz, w: qw }, true);
     c.rigid.setLinvel({ x: b.velocity[0], y: b.velocity[1], z: b.velocity[2] }, true); c.rigid.setAngvel({ x: b.spin[0], y: b.spin[1], z: b.spin[2] }, true);
-    Object.assign(c.car, m.rest); c.car.wheels.forEach((w, i) => Object.assign(w, m.wheels[i], { at: [...m.wheels[i].at] })); Object.assign(c.car.harm, m.harm, { suspension: [...m.harm.suspension] }); c.scrape = 0;
+    Object.assign(c.car, m.rest); c.car.wheels.forEach((w, i) => Object.assign(w, m.wheels[i], { at: [...m.wheels[i].at] })); Object.assign(c.car.harm, m.harm, { suspension: [...m.harm.suspension] }); c.scrape = c.flown = 0; c.down = 9;
     this.read(c); c.past.position = [...b.position]; c.past.rotation = [...b.rotation];
   }
 
@@ -158,7 +161,7 @@ export class Sim {
       if (c.ghost) continue;
       const { force, torque } = stepCar(c.car, c.body, c.input, c.help, this.ground, DT, this.push);
       this.belly(c, force, torque);
-      if (this.level && c.car.wheels.every((w) => !w.onGround)) this.glide(c, torque);
+      if (this.level) this.film(c, force, torque);
       c.rigid.resetForces(false);
       c.rigid.resetTorques(false);
       c.rigid.addForce({ x: force[0], y: force[1], z: force[2] }, true);
@@ -186,6 +189,11 @@ export class Sim {
     });
   }
 
+  private film(c: SimCar, force: Vec, torque: Vec) {
+    c.down += DT; if (c.car.wheels.every((w) => !w.onGround)) { c.flown += DT; this.glide(c, torque); } else { if (c.flown > 0.3) c.down = 0; c.flown = 0; }
+    // The dampers swallow the landing instead of throwing the car up again like a ball.
+    if (c.down < 0.7) { const p = c.body.position, v = c.body.velocity, g = this.ground(p[0], p[2], this.point), up = v[0] * g.nx + v[1] * g.ny + v[2] * g.nz - 0.7; if (up > 0) { const f = (-up * c.car.spec.mass * 0.35) / DT; force[0] += g.nx * f; force[1] += g.ny * f; force[2] += g.nz * f; } }
+  }
   /** Turns the belly down again, gently, as long as the car is not on its back already. */
   private glide(c: SimCar, torque: Vec) {
     const [qx, qy, qz, qw] = c.body.rotation, w = c.body.spin, I = c.car.spec.inertia[0] * this.level;

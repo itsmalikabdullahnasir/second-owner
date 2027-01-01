@@ -26,9 +26,9 @@ export class Rewind {
     while (this.shots.length > LONG / EVERY) this.shots.shift();
   }
   begin() { if (!this.can) return false; this.running = true; this.left--; this.used++; this.from = this.time; this.back = 0; this.drive.frozen = true; return true; }
-  /** One picture backwards. Three seconds at least, then as long as the button is held. True when time runs forward again. */
+  /** One picture backwards. Four seconds at least, then as long as the button is held. True when time runs forward again. */
   frame(dt: number, held: boolean): boolean {
-    const first = this.shots[0].t; this.back += dt * (this.back < 3 ? 3.2 : 4.5); const t = Math.max(first, this.from - this.back); let k = this.shots.length - 1; while (k > 0 && this.shots[k].t > t) k--;
+    const first = this.shots[0].t; this.back += dt * (this.back < 4 ? 3.4 : 5); const t = Math.max(first, this.from - this.back); let k = this.shots.length - 1; while (k > 0 && this.shots[k].t > t) k--;
     const a = this.shots[k], b = this.shots[k + 1], f = b ? Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t))) : 0;
     for (const [c, m] of a.cars) {
       const n = b?.cars.get(c), s = c.sim; if (!this.drive.cars.includes(c)) continue; const p = s.body.position, q = s.body.rotation;
@@ -36,7 +36,7 @@ export class Rewind {
       let dot = 0; if (n) for (let i = 0; i < 4; i++) dot += m.body.rotation[i] * n.body.rotation[i]; const sign = dot < 0 ? -1 : 1; let l = 0; for (let i = 0; i < 4; i++) { q[i] = m.body.rotation[i] * (1 - f) + (n ? n.body.rotation[i] * sign : m.body.rotation[i]) * f; l += q[i] * q[i]; } l = Math.sqrt(l) || 1; for (let i = 0; i < 4; i++) q[i] /= l;
       s.past.position = [...p]; s.past.rotation = [...q]; s.car.wheels.forEach((w, i) => { w.angle = m.wheels[i].angle; w.steer = m.wheels[i].steer; w.squeeze = m.wheels[i].squeeze; });
     }
-    if ((this.back >= 3 && !held) || t <= first) { this.land(k); return true; }
+    if ((this.back >= 4 && !held) || t <= first) { this.land(k); return true; }
     return false;
   }
   private land(k: number) {
