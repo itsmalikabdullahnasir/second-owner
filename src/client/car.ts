@@ -1,3 +1,4 @@
+import { unpacked } from "./scene/fetch.ts";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
@@ -7,7 +8,7 @@ import { carPaint, type Coat } from "./paint.ts";
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const files = new Map<string, Promise<THREE.Group>>();
 export const loadModel = (name: string) => {
-  if (!files.has(name)) files.set(name, loader.loadAsync(`/cars/${name}.glb`).then((g) => g.scene as THREE.Group));
+  if (!files.has(name)) files.set(name, unpacked(`/cars/${name}.glb`, (u) => loader.loadAsync(u)).then((g) => g.scene as THREE.Group));
   return files.get(name)!;
 };
 

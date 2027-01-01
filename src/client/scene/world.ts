@@ -1,3 +1,4 @@
+import { unpacked } from "./fetch.ts";
 import * as THREE from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { SIZE } from "../../shared/world/layout.ts";
@@ -31,7 +32,7 @@ const drawn = new Map<string, Promise<THREE.Texture>>();
 const draw = (name: "night" | "dusk") => { if (!drawn.has(name)) drawn.set(name, import("./weather.ts").then((m) => m.paintSky(name))); return drawn.get(name)!; };
 export const loadSky = (name: string): Promise<THREE.Texture> => {
   if (name === "night" || name === "dusk") return draw(name);
-  if (!skies.has(name)) skies.set(name, hdr.loadAsync(`/env/${name}.hdr`).then((t) => { t.mapping = THREE.EquirectangularReflectionMapping; return t; }));
+  if (!skies.has(name)) skies.set(name, unpacked(`/env/${name}.hdr`, (u) => hdr.loadAsync(u)).then((t) => { t.mapping = THREE.EquirectangularReflectionMapping; return t; }));
   return skies.get(name)!;
 };
 
