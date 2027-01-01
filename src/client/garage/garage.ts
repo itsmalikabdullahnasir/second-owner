@@ -84,6 +84,7 @@ export class Garage {
 
   /** Makes the hall look like the state says. */
   private again: State | null = null;
+  get working() { return this.busy > 0; }
   async sync(state: State) {
     this.state = state;
     if (this.busy) { this.again = state; return; }

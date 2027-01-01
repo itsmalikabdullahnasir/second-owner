@@ -46,7 +46,7 @@ export class Work {
   private dents: ReturnType<typeof dentsOf> = []; private closing = 0; private taps = 0; private first: number[] = [];
   private seams: { points: THREE.Vector3[]; normal: THREE.Vector3; fill: number[]; burn: number; beads: THREE.InstancedMesh; gap: THREE.Mesh }[] = [];
 
-  constructor(g: Garage, store: Store, step: Step, paint?: { colour: string; finish: Finish }) {
+  constructor(g: Garage, store: Store, step: Step, paint?: { colour: string; finish: Finish }, quick = false) {
     this.g = g; this.store = store; this.step = step; this.s = g.main!; this.s.model.settle?.();
     const car = store.car(g.active)!; this.colour = paint?.colour ?? car.coat.colour; this.finish = paint?.finish ?? car.coat.finish;
     const own = (id: string) => has(store.state, id), gun = own("gun");
@@ -63,14 +63,15 @@ export class Work {
     g.hall.scene.add(this.bits.points, this.tool, this.mark, this.lamp);
     this.s.model.root.traverse((o) => { if (o instanceof THREE.Mesh) this.targets.push(o); });
     this.fillBar = h("i"); this.extra = h("span"); this.ring = h("div", { class: "ring off" });
-    this.enough = h("button", { class: "enamel small", onclick: () => this.finishUp(), disabled: true }, "Good enough");
-    const auto = h("button", { class: "tape", onpointerdown: () => (this.space = true), onpointerup: () => (this.space = false), onpointerleave: () => (this.space = false), onkeydown: (e: KeyboardEvent) => { if (e.code === "Enter") this.space = true; }, onkeyup: () => (this.space = false) }, "Hold: steady hand");
-    this.ui = h("section", { class: "task", "aria-label": STEP_NAMES[step] }, h("div", null, h("p", { class: "hand" }, SAY[step][0]), h("p", { class: "quiet" }, SAY[step][1])), h("div", { class: "meter", role: "progressbar", "aria-label": "Progress" }, this.fillBar, this.extra), h("div", { class: "row" }, auto, h("span", { class: "grow" }), h("button", { class: "tape", onclick: () => this.end(null) }, "Put it down"), this.enough));
+    this.enough = h("button", { class: "enamel small slow", onclick: () => this.finishUp(), disabled: true }, "Good enough");
+    const auto = h("button", { class: "tape slow", onpointerdown: () => (this.space = true), onpointerup: () => (this.space = false), onpointerleave: () => (this.space = false), onkeydown: (e: KeyboardEvent) => { if (e.code === "Enter") this.space = true; }, onkeyup: () => (this.space = false) }, "Hold: steady hand");
+    this.fast = h("button", { class: "tape", title: "F", "aria-pressed": "false", onclick: () => this.hurry(!this.quick) }, "Do it fast");
+    this.ui = h("section", { class: "task", "aria-label": STEP_NAMES[step] }, h("div", null, h("p", { class: "hand" }, SAY[step][0]), h("p", { class: "quiet" }, SAY[step][1])), h("div", { class: "meter", role: "progressbar", "aria-label": "Progress" }, this.fillBar, this.extra), h("div", { class: "row" }, auto, this.fast, h("span", { class: "grow" }), h("button", { class: "tape", onclick: () => this.end(null) }, "Put it down"), this.enough));
     document.querySelector("#ui")!.append(this.ui, this.ring);
     this.pinsWere = g.pins; g.pins = []; g.hideTags();
     g.grab = this.grab;
     addEventListener("keydown", this.key, true); addEventListener("keyup", this.unkey, true);
-    this.setUp(car);
+    this.setUp(car); if (quick) this.hurry(true);
   }
 
   private setUp(car: NonNullable<ReturnType<Store["car"]>>) {
@@ -93,7 +94,15 @@ export class Work {
   private helped = 0; private worked = 0;
   finished() { return new Promise<Outcome | null>((f) => (this.done = f)); }
 
-  private key = (e: KeyboardEvent) => { if (e.code === "Space" && !(e.target as HTMLElement).closest?.("button")) { e.preventDefault(); if (!e.repeat) this.space = true; } if (e.code === "Escape") { e.stopImmediatePropagation(); this.end(null); } };
+  /** The steady hand, seven times as fast: one touch, and the step does itself. Another touch gives the tool back. */
+  private quick = false; private fast: HTMLButtonElement;
+  hurry(on: boolean) {
+    this.quick = on; this.space = false; this.auto = null; this.fast.classList.toggle("on", on); this.ui.classList.toggle("fast", on); this.fast.setAttribute("aria-pressed", String(on)); this.fast.textContent = on ? "Slow down" : "Do it fast";
+    // All the parts come in together, and only the bolts are left.
+    if (on && this.step === "refit") for (const j of this.jobs) if (!j.done) this.s.off.get(j.name)!.to = 0;
+  }
+
+  private key = (e: KeyboardEvent) => { if (e.code === "KeyF" && !e.repeat) this.hurry(!this.quick); if (e.code === "Space" && !(e.target as HTMLElement).closest?.("button")) { e.preventDefault(); if (!e.repeat) this.space = true; } if (e.code === "Escape") { e.stopImmediatePropagation(); this.end(null); } };
   private unkey = (e: KeyboardEvent) => { if (e.code === "Space") this.space = false; };
   private grab = (e: "down" | "move" | "up", x: number, y: number) => {
     if (e === "up") { this.down = false; this.last = null; return true; }
@@ -105,6 +114,12 @@ export class Work {
   private partAt(): number { let o: THREE.Object3D | null = this.point?.object ?? null; while (o) { const k = this.jobs.findIndex((j) => j.name === o!.name && !j.done); if (k >= 0) return k; o = o.parent; } return -1; }
 
   frame(dt: number) {
+    if (!this.quick) { this.tick(dt); return; }
+    // Strokes can be long, so two big ones do. Bolts, hammer and welder need their small steps.
+    const n = this.rub ? 2 : 7; for (let k = 0; k < n && !this.over && this.quick; k++) { this.space = true; this.tick(this.rub ? dt * 3.5 : dt); }
+    if (this.rub && this.g.orbit) this.g.orbit.a += dt * 0.8;
+  }
+  private tick(dt: number) {
     if (this.over) return;
     this.time += dt; if (this.space) this.helped += dt; if (this.down || this.space) this.worked += dt;
     this.bits.update(dt, this.g.stage.renderer.domElement.height);
@@ -127,7 +142,7 @@ export class Work {
         for (const p of open) { w.copy(p.at).applyMatrix4(p.mesh.matrixWorld); const d = from ? w.distanceTo(from) : -w.y; if (d < best) { best = d; pick = p; } }
         const goal = pick.at.clone().applyMatrix4(pick.mesh.matrixWorld), gn = pick.normal.clone().transformDirection(pick.mesh.matrixWorld);
         if (!this.auto) this.auto = { at: goal, normal: gn }; else { const step = Math.min(1, (dt * (r.brush === "paint" ? 3.5 : 2.8)) / Math.max(0.001, this.auto.at.distanceTo(goal))); this.auto.at.lerp(goal, step); if (step >= 1 || this.auto.normal.dot(gn) < 0) this.auto.normal.copy(gn); else this.auto.normal.lerp(gn, Math.min(1, dt * 8)).normalize(); }
-        if (C.orbit) { const want = Math.atan2(this.auto.at.x - C.orbit.at.x + this.auto.normal.x * 0.8, this.auto.at.z - C.orbit.at.z + this.auto.normal.z * 0.8), d = want - C.orbit.a; C.orbit.a += (d - Math.PI * 2 * Math.round(d / (Math.PI * 2))) * Math.min(1, dt * 1.1); }
+        if (C.orbit && !this.quick) { const want = Math.atan2(this.auto.at.x - C.orbit.at.x + this.auto.normal.x * 0.8, this.auto.at.z - C.orbit.at.z + this.auto.normal.z * 0.8), d = want - C.orbit.a; C.orbit.a += (d - Math.PI * 2 * Math.round(d / (Math.PI * 2))) * Math.min(1, dt * 1.1); }
       }
       if (this.auto) { at = this.auto.at; n = this.auto.normal; }
     } else {
@@ -145,7 +160,7 @@ export class Work {
     if (on && at) {
       if (r.brush === "wash" || r.brush === "prime" || r.brush === "paint") for (let k = 0; k < 7; k++) { const from = V.copy(at).addScaledVector(D, 0.28), v = P.copy(at).sub(from).multiplyScalar(r.brush === "wash" ? 9 : 5); if (r.brush === "wash") this.bits.add(k < 4 ? from : at, k < 4 ? v : P.copy(n).multiplyScalar(1.1), k < 4 ? 0.7 : 1.0, WATER, 0.42, 0.012 + Math.random() * 0.014, k < 4 ? 0.05 : 0.45, 7); else this.bits.add(from, v, 0.5, r.brush === "prime" ? GREY : TINT.set(this.colour), 0.10, 0.05, 0.09, 0, 0.5); }
       if (r.brush === "sand") for (let k = 0; k < (r.tool === "grinder" ? 6 : 2); k++) { if (r.tool === "grinder") this.bits.add(at, P.copy(n).multiplyScalar(0.7).add(V.set(0, -1.5, 0)), 1.4, SPARK, 1, 0.007, 0.4); this.bits.add(at, P.copy(n).multiplyScalar(0.12), 0.12, RUST, 0.22, 0.03, 0.8, 0.7, 0.05); }
-      const strength = 1 - Math.exp(-r.rate * dt), gain = skin.stroke(r.brush, this.last ?? at, at, n, r.radius, strength, r.brush === "paint" || r.brush === "prime" ? 0.85 : 0.6);
+      const strength = 1 - Math.exp(-r.rate * dt), gain = skin.stroke(r.brush, this.last ?? at, at, n, this.quick ? r.radius * 1.6 : r.radius, strength, r.brush === "paint" || r.brush === "prime" ? 0.85 : 0.6);
       this.last = at.clone(); this.idle = gain > 0.02 ? 0 : this.idle + dt;
       sound.hold(r.sound, r.sound === "grind" ? 0.32 : 0.5, Math.min(1, speed / 1.6));
     } else { sound.hush(r.sound); this.last = null; }
@@ -278,13 +293,14 @@ export class Work {
   }
 }
 
-/** The first turn of the key. The reward for all of it. */
+/** The first turn of the key. The reward for all of it. Says whether the player wants to drive off at once. */
 export async function ignite(g: Garage, store: Store, first: boolean): Promise<boolean> {
-  const car = store.car(g.active)!, s = g.main!, spec = specOf(car), idle = spec.idle; let engine: EngineSound | null = null, held = false, t = 0, rpm = 0, on = false, stop = false, pedal = 0, was = performance.now();
+  const car = store.car(g.active)!, s = g.main!, spec = specOf(car), idle = spec.idle; let engine: EngineSound | null = null, held = false, t = 0, rpm = 0, on = false, stop = false, off = false, pedal = 0, was = performance.now();
   g.around(3.9, 0.62, 1.05); g.hideTags(); const pins = g.pins; g.pins = [];
   const press = (v: boolean) => (e: Event) => { e.preventDefault(); held = v; };
   const key = h("button", { class: "enamel red", onpointerdown: press(true), onpointerup: press(false), onpointerleave: press(false), onpointercancel: press(false) }, first ? "Hold: turn the key" : "Hold: start it");
-  const say = h("p", { class: "hand" }, first ? "Well. Let us hear it." : "Listen."), bar = h("i"), ui = h("section", { class: "task" }, say, h("div", { class: "meter" }, bar), h("div", { class: "row" }, h("span", { class: "grow" }), h("button", { class: "tape", onclick: () => (stop = true) }, "Switch off"), key));
+  const go = h("button", { class: "enamel red", hidden: true, onclick: () => { stop = off = true; } }, "Drive out");
+  const say = h("p", { class: "hand" }, first ? "Well. Let us hear it." : "Listen."), bar = h("i"), ui = h("section", { class: "task" }, say, h("div", { class: "meter" }, bar), h("div", { class: "row" }, h("span", { class: "grow" }), h("button", { class: "tape", onclick: () => (stop = true) }, "Switch off"), key, go));
   document.querySelector("#ui")!.append(ui); key.focus({ preventScroll: true });
   const dn = (e: KeyboardEvent) => { if (e.code === "Space" || e.code === "Enter") { e.preventDefault(); e.stopImmediatePropagation(); held = true; } if (e.code === "Escape") { e.stopImmediatePropagation(); stop = true; } }, up = (e: KeyboardEvent) => { if (e.code === "Space" || e.code === "Enter") held = false; };
   addEventListener("keydown", dn, true); addEventListener("keyup", up, true);
@@ -297,7 +313,7 @@ export async function ignite(g: Garage, store: Store, first: boolean): Promise<b
       if (!on) {
         if (held) { t += dt; sound.hold("crank", 0.55); g.shaking = 0.5 + 0.4 * Math.sin(now / 34); if (Math.random() < dt * 2.2 && t > 0.8) { sound.play("thud", 0.18); bits.add(V.set(g.mainAt.x - 0.4, 0.3, g.mainAt.z - 2), P.set(0, 0.2, -0.8), 0.2, GREY, 0.3, 0.12, 1.4, -0.3, 0.3); } } else { sound.hush("crank"); g.shaking *= 0.8; t = Math.max(0, t - dt * 0.8); }
         bar.style.width = `${Math.min(100, (t / need) * 100)}%`;
-        if (t >= need) { on = true; sound.hush("crank"); sound.whenReady(() => { engine = sound.engine(planOf(car)); }); rpm = 300; since = 0; held = false; if (!started) { started = true; if (first) { store.do({ t: "start", car: car.id }); stamp("It runs", car.log[0]?.text ? `After all that time.` : "", 2600); g.around(4.6, 1.15, 1.0); } } say.textContent = first ? "There it is." : "Smooth enough."; key.textContent = "Hold: the pedal"; key.className = "enamel"; bar.parentElement!.hidden = true; }
+        if (t >= need) { on = true; sound.hush("crank"); sound.whenReady(() => { engine = sound.engine(planOf(car)); }); rpm = 300; since = 0; held = false; if (!started) { started = true; if (first) { store.do({ t: "start", car: car.id }); stamp("It runs", car.log[0]?.text ? `After all that time.` : "", 2600); g.around(4.6, 1.15, 1.0); } } say.textContent = first ? "There it is." : "Smooth enough."; key.textContent = "Hold: the pedal"; key.className = "enamel"; go.hidden = false; bar.parentElement!.hidden = true; }
       } else {
         since += dt; pedal += ((held ? 1 : 0) - pedal) * Math.min(1, dt * 9);
         const want = since < 0.7 ? idle * 2.4 : idle + pedal * (spec.redline * 0.86 - idle); rpm += (want - rpm) * Math.min(1, dt * (want > rpm ? 5.5 : 2.6)); const wob = Math.sin(now / 90) * 18 + (Math.random() - 0.5) * 24;
@@ -311,7 +327,7 @@ export async function ignite(g: Garage, store: Store, first: boolean): Promise<b
     requestAnimationFrame(loop);
   });
   removeEventListener("keydown", dn, true); removeEventListener("keyup", up, true); (engine as EngineSound | null)?.stop(); sound.hush("crank"); sound.inside(0.22); g.shaking = 0; if (lens.emissive) lens.emissiveIntensity = 0; if (red.emissive) red.emissiveIntensity = 0; g.hall.scene.remove(lights, bits.points); lights.dispose(); ui.remove(); g.pins = pins;
-  return started;
+  return started && off;
 }
 const V = new THREE.Vector3(), P = new THREE.Vector3(), N = new THREE.Vector3(), D = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1), C3 = new THREE.Box3();
 const WATER = new THREE.Color(0.75, 0.86, 0.92), GREY = new THREE.Color(0.55, 0.54, 0.52), SPARK = new THREE.Color(6, 3.2, 0.9), RUST = new THREE.Color(0.42, 0.2, 0.09), STEEL = new THREE.Color(1.6, 1.6, 1.7), TINT = new THREE.Color();
