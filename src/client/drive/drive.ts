@@ -118,7 +118,8 @@ export class Drive {
     this.effects.update(dt);
   }
 
-  show(dt: number) {
+  /** `draw` off: everything is put in its place, but not drawn yet. */
+  show(dt: number, draw = true) {
     const blend = this.frozen ? 1 : this.rest / DT, ground = (x: number, z: number) => this.sim.ground(x, z, this.point), lean = LIGHT[this.stage.light];
     for (const c of this.cars) { c.update(blend, ground); const far = c === this.me ? 0 : c.position.distanceTo(this.camera.camera.position), sun = c === this.me || far < (this.stage.quality.level === "high" && !this.stage.light ? 60 : this.stage.ease > 3 ? Math.min(11, lean.sun) : lean.sun); for (const m of c.model.inside ?? []) m.visible = c === this.me || far < lean.cabin; for (const m of c.model.casters ?? []) m.castShadow = sun; }
     const w = this.stage.width / this.stage.height;
@@ -132,7 +133,7 @@ export class Drive {
     this.stage.renderer.shadowMap.autoUpdate = true;
     this.stage.grade.uniforms.exposure.value = this.world.sky.exposure;
     this.stage.grade.uniforms.warm.value = this.world.sky.warm;
-    this.stage.render(this.world.scene, this.camera.camera);
+    if (draw) this.stage.render(this.world.scene, this.camera.camera);
   }
 
   /** Daylight comes in through the windows, and the dials have lamps of their own. Only worth it from the driver's seat. */

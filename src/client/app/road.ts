@@ -56,7 +56,7 @@ let world: WorldView | null = null, coming: Promise<WorldView> | null = null, in
 const island = (stage: Stage) => (coming ??= WorldView.load(stage.quality).then((w) => (world = w)).catch((e) => { coming = null; throw e; }));
 /** Builds the island while the player still has oily hands, so that the gate opens quickly. */
 export async function prepare(stage: Stage) {
-  const w = await island(stage), c = new THREE.PerspectiveCamera(60, 1.6, 0.1, 4000); c.position.set(0, 6, -540); c.lookAt(40, 3, -540); c.updateMatrixWorld();
+  const w = await island(stage), c = new THREE.PerspectiveCamera(60, 1.6, 0.1, 4000); c.position.set(0, 6, -540); c.lookAt(40, 3, -540); c.updateMatrixWorld(); w.update(c, c.position, 0);
   await stage.renderer.compileAsync(w.scene, c).catch(() => undefined);
 }
 
@@ -105,7 +105,7 @@ export class Trip {
     for (let k = 0; k < 40; k++) t.drive.sim.step();
     t.last = [me.sim.body.position[0], me.sim.body.position[2]]; t.drive.camera.snap(); sound.inside(0); addEventListener("keydown", t.key);
     // Compile everything once behind the curtain, so that the first corner does not stutter.
-    t.drive.show(0.001); await o.stage.renderer.compileAsync(w.scene, t.drive.camera.camera).catch(() => undefined); mark("compiled");
+    t.drive.show(0.001, false); await o.stage.renderer.compileAsync(w.scene, t.drive.camera.camera).catch(() => undefined); t.drive.show(0.001); mark("compiled");
     return t;
   }
 

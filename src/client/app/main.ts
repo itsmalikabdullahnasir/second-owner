@@ -62,6 +62,7 @@ async function begin() {
     const ms = Math.max(0, now - last); last = now;
     if (where === "road" && trip) { pace.tick(ms); trip.frame(ms / 1000); if (sheetOpen()) padMenus(); return; }
     if (document.hidden) return;
+    if (carrying && where === "work" && !work && ++still % 6) return; // The road is loading: leave it the time.
     pace.tick(ms); garage.live = !sheetOpen(); work?.frame(Math.min(0.05, ms / 1000)); garage.frame(ms / 1000); padMenus();
     if (++frames === 3) { $("#view").classList.add("on"); $("#load").remove(); document.title = "Second Owner"; Object.assign(window, { ready: performance.now() }); }
   };
@@ -72,7 +73,7 @@ async function begin() {
 
 /** Calm at home, easy on the road, pushing in a race, and one layer more on the last lap. */
 function tunes() { const m = !store.settings.radio || where === "title" ? "off" : where !== "road" ? (trip || carrying ? "off" : "garage") : trip?.racing ? (trip.lastLap ? "last" : "race") : "drive"; if (m !== tuned) { tuned = m; sound.radio(m); } }
-let tuned = "", carrying = false;
+let tuned = "", carrying = false, still = 0;
 // ---- first page ----
 function title() {
   where = "title"; garage.tagsOn = false; const wide = innerWidth > innerHeight * 1.2, c = garage.mainAt;
