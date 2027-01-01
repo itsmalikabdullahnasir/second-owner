@@ -184,6 +184,12 @@ export function buildTown(land: Land): Town {
   // A café in the sun, flower tubs under the trees, nets drying on the quay.
   for (const [x, z] of [[-45, -560], [-41, -562.5], [-48, -563], [140, -560], [144.5, -562], [137, -563.5], [203, -395], [207, -391], [203, -388]]) put("parasol", x, z);
   for (const [x, z] of [[-90, -596], [-84, -596], [44, -596], [50, -596], [170, -603], [-215, -600], [-208, -600]]) put("rack", x, z, 0);
+  // Boats out of the water for a coat of paint, and the yard round the garage.
+  for (const [x, z, t] of [[22, -592, 1.5], [34, -587, 1.1], [-150, -575, 0.3], [-138, -576, 0.25], [212, -580, 1.4], [248, -570, 0.2], [-240, -590, 1.2]]) { put("boat", x, z, t); put(any(["pots", "crates", "barrel"] as Prop[]), x + 3, z + 2.5); }
+  for (let k = 0; k < 9; k++) { const z = -538 + k * 3; if (k > 1) { put("gwall", -41, z, Math.PI / 2, 1.7); put("gwall", 41, z, Math.PI / 2, 1.7); } }
+  for (let k = 0; k < 27; k++) put("gwall", -39.5 + k * 3.04, -498.2, 0, 1.7);
+  for (const [x, z] of [[-36, -534], [-26, -534], [26, -534], [36, -534], [-37, -503], [37, -503], [22, -503]]) put("planter", x, z, 0);
+  for (const [x, z, n] of [[-20, -503, "crates"], [-23, -504, "tyres"], [-26, -502, "barrel"], [16, -502, "barrel"], [18.5, -502.5, "crates"], [30, -502, "tyres"], [-33, -503, "crates"], [14, -531, "bench"]] as const) put(n, x, z, 0);
   const shade: P[] = [];
   for (let x = -236; x < 318; x += 15) { if (Math.abs(x - 2) < 34 || onlyRoads(x, -558.5) < 2.2) continue; shade.push([x, -558.5]); }
   for (const [x, z] of [[158, -410], [158, -396], [158, -372], [158, -359], [194, -359], [207, -404], [207, -366]]) shade.push([x, z]);

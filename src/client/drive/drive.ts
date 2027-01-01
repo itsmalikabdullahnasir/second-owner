@@ -20,6 +20,8 @@ export interface Look { body: BodyId; coat: Coat; rim: string | Fit; spec?: Spec
 /** A car out of the books, with its parts, paint, dirt and dents. */
 export const lookFor = (c: Owned): Look => ({ body: c.body, coat: { colour: c.coat.colour, finish: c.coat.finish }, rim: lookOf(c), spec: specOf(c), harm: harmOf(c), owned: c });
 
+/** What the daylight does to the stuff inside a car: material, colour, how much. */
+const CABIN = [["liner", 0x9c9382, 0.42], ["trim", 0x8a6f52, 0.4], ["dash", 0x4a4540, 0.55], ["carpet", 0x4a3f34, 0.35], ["cloth", 0x8a7c66, 0.4], ["leather", 0x8a4a2c, 0.4], ["wood", 0x9a5a2c, 0.5]] as const;
 /** Everything that happens outside: the physics, the cars, the camera. What the trip is for is decided by others. */
 export class Drive {
   sim: Sim;
@@ -58,7 +60,7 @@ export class Drive {
 
   async add(look: Look, x: number, z: number, heading: number, mine = false, ghost = false): Promise<CarView> {
     const sheet = BODIES[look.body];
-    const model: CarModel = await buildCar(look.body, look.coat, look.rim, mine ? 0 : Math.max(1, this.stage.quality.carLevel));
+    const model: CarModel = await buildCar(look.body, look.coat, look.rim, mine && this.stage.quality.level === "high" ? 0 : Math.max(1, this.stage.quality.carLevel), mine ? 0 : undefined);
     if (this.over) throw new Error("The trip is over.");
     let skin: SkinView | null = null;
     if (look.owned) {
@@ -119,6 +121,7 @@ export class Drive {
     for (const c of this.cars) { c.update(blend, ground); const far = c === this.me ? 0 : c.position.distanceTo(this.camera.camera.position), sun = far < (this.stage.quality.level === "high" ? 60 : this.stage.ease > 3 ? 11 : 20); for (const m of c.model.inside ?? []) m.visible = far < 22; for (const m of c.model.casters ?? []) m.castShadow = sun; }
     const w = this.stage.width / this.stage.height;
     if (this.camera.camera.aspect !== w) { this.camera.camera.aspect = w; this.camera.camera.updateProjectionMatrix(); }
+    this.cabin();
     this.lightUp();
     this.camera.update(this.me, dt, this.clear, (x, z) => heightAt(this.world.built.land, x, z));
     this.world.update(this.camera.camera, this.me.position, dt);
@@ -126,6 +129,13 @@ export class Drive {
     this.stage.grade.uniforms.exposure.value = this.world.sky.exposure;
     this.stage.grade.uniforms.warm.value = this.world.sky.warm;
     this.stage.render(this.world.scene, this.camera.camera);
+  }
+
+  /** Daylight comes in through the windows, and the dials have lamps of their own. Only worth it from the driver's seat. */
+  private cabin() {
+    const day = this.camera.view === "cockpit" ? 1 - this.world.weather.night.value : 0, m = this.me.model.materials as Record<string, THREE.MeshStandardMaterial>;
+    for (const [name, light, much] of CABIN) { const k = m[name]; if (!k) continue; k.emissive.set(light); k.emissiveIntensity = (0.04 + day) * (this.camera.view === "cockpit" ? much : 0); }
+    const g = m.gauges; if (g) { if (!g.emissiveMap) { g.emissiveMap = g.map; g.needsUpdate = true; } g.emissive.set(0xffe2b0); g.emissiveIntensity = this.camera.view === "cockpit" ? 0.9 : 0; }
   }
 
   /** Lamps: a real beam for the player, a drawn one on the road for everybody else. */

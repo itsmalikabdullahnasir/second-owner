@@ -45,8 +45,8 @@ export interface Look {
 interface Mounts { engine: number[]; spoiler: number[]; seats: number[][]; cage: number[]; exhaust: number[] }
 interface WheelPlan { front: number; rear: number; track: number; radius: number; rim: number; width: number }
 
-/** Puts a car together from its parts. Level 0 is for the garage and the player, higher ones for the distance. */
-export async function buildCar(body: string, coat: Coat, fitted: Look | string = "steel", level = 0): Promise<CarModel> {
+/** Puts a car together from its parts. Level 0 is for the garage, higher ones for the road; `inner` is for what the driver sees. */
+export async function buildCar(body: string, coat: Coat, fitted: Look | string = "steel", level = 0, inner = level): Promise<CarModel> {
   const look: Look = typeof fitted === "string" ? { rim: fitted } : fitted, rim = look.rim;
   const extra = !!(look.engine || look.cage || look.lamps || look.pipe || look.spoiler || look.wheel === "sport" || look.seats === "bucket");
   const [file, wheelFile, kit] = await Promise.all([loadModel(body), loadModel("wheels"), extra ? loadModel("kit") : null]);
@@ -71,7 +71,7 @@ export async function buildCar(body: string, coat: Coat, fitted: Look | string =
   };
   for (const node of file.children) {
     const [name, l] = node.name.replace("#", "").match(/^(.*?)(\d)$/)!.slice(1);
-    if (Number(l) !== level) continue;
+    if (Number(l) !== (name === "cabin" || name === "steering" ? inner : level)) continue;
     const copy = dress(node);
     const holder = new THREE.Group();
     holder.name = name;
