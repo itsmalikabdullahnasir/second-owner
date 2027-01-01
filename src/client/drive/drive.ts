@@ -10,7 +10,7 @@ import { drawDecals, SkinView } from "../garage/skin.ts";
 import { harmOf, lookOf, specOf, type Car as Owned } from "../../shared/game/cars.ts";
 import type { Coat } from "../paint.ts";
 import type { WorldView } from "../scene/world.ts";
-import { EASE, type Stage } from "../stage.ts";
+import { EASE, LIGHT, type Stage } from "../stage.ts";
 import { DriveCamera } from "./camera.ts";
 import { CarView } from "./carview.ts";
 import { Effects } from "./effects.ts";
@@ -119,14 +119,14 @@ export class Drive {
   }
 
   show(dt: number) {
-    const blend = this.frozen ? 1 : this.rest / DT, ground = (x: number, z: number) => this.sim.ground(x, z, this.point);
-    for (const c of this.cars) { c.update(blend, ground); const far = c === this.me ? 0 : c.position.distanceTo(this.camera.camera.position), sun = far < (this.stage.quality.level === "high" ? 60 : this.stage.ease > 3 ? 11 : 20); for (const m of c.model.inside ?? []) m.visible = far < 22; for (const m of c.model.casters ?? []) m.castShadow = sun; }
+    const blend = this.frozen ? 1 : this.rest / DT, ground = (x: number, z: number) => this.sim.ground(x, z, this.point), lean = LIGHT[this.stage.light];
+    for (const c of this.cars) { c.update(blend, ground); const far = c === this.me ? 0 : c.position.distanceTo(this.camera.camera.position), sun = c === this.me || far < (this.stage.quality.level === "high" && !this.stage.light ? 60 : this.stage.ease > 3 ? Math.min(11, lean.sun) : lean.sun); for (const m of c.model.inside ?? []) m.visible = c === this.me || far < lean.cabin; for (const m of c.model.casters ?? []) m.castShadow = sun; }
     const w = this.stage.width / this.stage.height;
     if (this.camera.camera.aspect !== w) { this.camera.camera.aspect = w; this.camera.camera.updateProjectionMatrix(); }
     this.cabin();
     this.lightUp();
     this.camera.update(this.me, dt, this.clear, (x, z) => heightAt(this.world.built.land, x, z));
-    this.world.far = EASE[this.stage.ease].far;
+    this.world.far = EASE[this.stage.ease].far * lean.far;
     this.world.walkers.update(this.camera.camera, this.paused || this.frozen ? 0 : dt, this.sim.cars, (this.stage.quality.level === "low" ? 75 : 130) * this.world.far);
     this.world.update(this.camera.camera, this.me.position, dt);
     this.stage.renderer.shadowMap.autoUpdate = true;

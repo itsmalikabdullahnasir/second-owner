@@ -17,6 +17,8 @@ export class Stage {
   quality: Quality;
   /** How much the automatic mode has given up, a place in EASE. */
   ease = 0;
+  /** How much is spared the processor, a place in LIGHT. */
+  light = 0;
   private target!: THREE.WebGLRenderTarget;
   private glare: THREE.WebGLRenderTarget[] = [];
   private quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
@@ -137,6 +139,12 @@ export const EASE = [
   { size: 0.7, samples: 2, glare: false, last: 0.8, far: 0.7 }, { size: 0.6, samples: 2, glare: false, last: 0.7, far: 0.55 }, { size: 0.5, samples: 2, glare: false, last: 0.6, far: 0.4 },
 ] as const;
 
+/**
+ * What is given up when a smaller picture does not help, because the processor is the slow part, as in the silent mode of a laptop on battery:
+ * how far small things and people are drawn, up to which distance other cars throw a shadow and show their cabin, and every how many pictures the small map moves.
+ */
+export const LIGHT = [{ far: 1, sun: 20, cabin: 22, map: 1 }, { far: 0.7, sun: 11, cabin: 9, map: 3 }, { far: 0.45, sun: 0, cabin: 0, map: 4 }] as const;
+
 /** Watches the time of each picture and gives things up or takes them back, so that the game stays smooth. */
 export class Pace {
   private slow = 0;
@@ -148,7 +156,7 @@ export class Pace {
   mean = 16;
   private stage: Stage;
   private on: () => boolean;
-  constructor(stage: Stage, on: () => boolean) { this.stage = stage; this.on = on; const was = Number(localStorage.getItem("second-owner/ease") ?? 0); if (on() && was > 0 && was < EASE.length) { stage.ease = was; stage.resize(); } }
+  constructor(stage: Stage, on: () => boolean) { this.stage = stage; this.on = on; const was = Number(localStorage.getItem("second-owner/ease") ?? 0); if (on() && was > 0 && was < EASE.length) { stage.ease = was; stage.resize(); } if (on()) stage.light = Math.min(LIGHT.length - 1, Number(localStorage.getItem("second-owner/light") ?? 0) || 0); }
   /** Slower than this is slow. Rises when making less picture turned out to be no help. */
   private limit = 19; private before = 0; private steps = 0;
   tick(ms: number) {
@@ -156,7 +164,7 @@ export class Pace {
     if (ms > 120) { this.rest = 1500; this.slow = this.quick = 0; return; }
     if (this.rest > 0) { this.rest -= ms; this.mean = Math.min(this.mean, 17.5); return; }
     this.mean += (ms - this.mean) * 0.04;
-    if (!this.on()) { if (this.stage.ease) this.set(0); return; }
+    if (!this.on()) { if (this.stage.ease) this.set(0); this.stage.light = 0; return; }
     this.slow = this.mean > this.limit ? this.slow + ms : 0;
     this.quick = this.mean < 17.3 ? this.quick + ms : 0;
     const now = this.stage.ease, last = EASE.length - 1;
@@ -164,9 +172,13 @@ export class Pace {
     if (this.slow > 1200) {
       if (!this.before) { this.before = this.mean; this.steps = 0; }
       // Less picture and still no quicker: the chip is not what is slow, but a cap on battery power or a busy processor. Then the picture may as well be good.
-      if ((this.steps >= 2 || now === last) && this.mean > this.before * 0.93) { this.limit = this.mean * 1.14; this.before = this.steps = 0; this.set(0); return; }
+      if ((this.steps >= 2 || now === last) && this.mean > this.before * 0.93) { if (this.stage.light < LIGHT.length - 1) { this.before = this.steps = 0; this.spare(this.stage.light + 1); return; } this.limit = this.mean * 1.14; this.before = this.steps = 0; this.set(0); return; }
       if (now < last) { if (this.raised) this.patience = Math.min(300_000, this.patience * 3); this.raised = false; const to = Math.min(last, now + (this.mean > 32 ? 2 : 1)); this.steps += to - now; this.set(to); }
-    } else if (this.quick > this.patience && now > 0) { this.raised = true; this.set(now - 1); }
+    } else if (this.quick > this.patience && now > 0) { this.raised = true; this.set(now - 1); } else if (this.quick > this.patience * 2 && this.stage.light > 0) { this.patience = Math.min(300_000, this.patience * 2); this.spare(this.stage.light - 1); }
+  }
+  private spare(v: number) {
+    this.stage.light = v; this.slow = this.quick = 0; this.mean = 17.5;
+    try { localStorage.setItem("second-owner/light", String(v)); } catch { /* private window */ }
   }
   private set(v: number) {
     this.stage.ease = v; this.stage.resize(); this.slow = this.quick = 0; this.mean = 17.5;

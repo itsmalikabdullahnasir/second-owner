@@ -69,7 +69,17 @@ export function weld(model: CarModel, loose: readonly string[] = [], simple: "no
   const plain = simple === "no" ? undefined : new Set(Object.entries(model.materials).filter(([n]) => LUMPED.has(n) && (simple === "all" || !OWN.includes(n))).map(([, m]) => m));
   const top = (o: THREE.Object3D) => o === bench || o === root, held = (yes: boolean) => [...model.parts].filter(([n, h]) => h.parent === bench && INSIDE.includes(n) === yes).map(([, h]) => h), within1 = join(held(true), top, simple === "all" ? plain : undefined), joints = [...join(held(false), top, plain), ...within1], body = new THREE.Group(); body.add(...joints.map((j) => j.mesh)); root.add(body);
   for (const j of within1) j.mesh.castShadow = false; model.inside = within1.map((j) => j.mesh);
-  for (const w of model.wheels) {
+  // On somebody else's car the brakes turn with the wheels, and all four wheels are one drawing command.
+  if (simple === "all") {
+    const w = model.wheels[0], g = join([w], (o) => o === w, plain), shape = g[0].mesh.geometry;
+    if (g.length === 1) {
+      const four = new THREE.InstancedMesh(shape, g[0].mesh.material as THREE.Material, 4); four.castShadow = four.receiveShadow = true; four.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.4, 0), 2.6); four.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      for (const x of model.wheels) { (x.userData.spin as THREE.Group).clear(); x.clear(); x.add(x.userData.spin); x.visible = false; }
+      model.roll = () => { model.wheels.forEach((x, k) => { const s = x.userData.spin as THREE.Group; x.updateMatrix(); s.updateMatrix(); four.setMatrixAt(k, M.multiplyMatrices(x.matrix, s.matrix)); }); four.instanceMatrix.needsUpdate = true; };
+      model.roll(); root.add(four);
+    }
+  }
+  if (!model.roll) for (const w of model.wheels) {
     const spin = w.userData.spin as THREE.Group, a = join([...spin.children], (o) => o === spin, plain), still = w.children.filter((c) => c !== spin), b = join(still, (o) => o === w, plain);
     for (const j of [...a, ...b]) if (!j.from.some((o) => o.material === model.materials.tyre || o.material === model.materials.rubber)) j.mesh.castShadow = false;
     spin.clear(); w.remove(...still); spin.add(...a.map((j) => j.mesh)); w.add(...b.map((j) => j.mesh));
@@ -79,6 +89,6 @@ export function weld(model: CarModel, loose: readonly string[] = [], simple: "no
   model.reweld = () => { for (const j of joints) if (j.from.some((o, k) => o.geometry !== j.shapes[k])) { j.mesh.geometry.dispose(); j.mesh.geometry = shapeOf(j.from, top, j.mesh.material === lump); j.shapes = j.from.map((o) => o.geometry); } };
   /** Puts the bench where the car stands, for everybody who measures on the pieces. */
   model.settle = () => { root.updateMatrixWorld(true); bench.matrix.copy(root.matrixWorld); bench.updateMatrixWorld(true); };
-  model.scrap = () => { for (const j of joints) j.mesh.geometry.dispose(); for (const w of model.wheels) w.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); };
+  model.scrap = () => { for (const j of joints) j.mesh.geometry.dispose(); for (const w of model.wheels) w.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); for (const o of root.children) if (o instanceof THREE.InstancedMesh) { o.geometry.dispose(); o.dispose(); } };
   model.settle();
 }

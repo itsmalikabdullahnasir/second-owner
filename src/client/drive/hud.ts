@@ -1,3 +1,4 @@
+import { LIGHT } from "../stage.ts";
 import type { Land } from "../../shared/world/land.ts";
 import type { P } from "../../shared/world/layout.ts";
 import { SIZE } from "../../shared/world/layout.ts";
@@ -49,11 +50,12 @@ export class Hud {
   noQuestion() { if (this.ask.dataset.q) { delete this.ask.dataset.q; fill(this.ask); } }
   /** A bar of tape that fills: tyre heat, a combo, the time that is left. */
   gauge(name: string, v: number, good: [number, number] | null = null) { this.meter.hidden = false; fill(this.meter, h("span", null, name), h("i", null, good && h("u", { style: `left:${good[0] * 100}%;width:${(good[1] - good[0]) * 100}%` }), h("b", { style: `left:${Math.max(0, Math.min(1, v)) * 100}%` }))); }
+  private beat = 0;
   update(drive: Drive, dt: number, marks: Mark[]) {
     this.time += dt; const s = drive.me.sim, [x, , z] = drive.me.position.toArray(), f = drive.me.rotation, heading = Math.atan2(2 * (f.x * f.z + f.y * f.w), 1 - 2 * (f.x ** 2 + f.y ** 2));
     if (this.until && this.time > this.until) { this.until = 0; fill(this.word); }
     this.dial.draw(speedOf(s.body), rpmOf(s.car), s.car.gear, dt, s.car.harm.steering > 0.25 || s.car.harm.cooling > 0.45 || Math.max(...s.car.harm.suspension) > 0.35);
-    this.mini.draw(x, z, heading, [...marks, { x, z, heading, kind: "me" }]);
+    if (this.beat++ % LIGHT[drive.stage.light].map === 0) this.mini.draw(x, z, heading, [...marks, { x, z, heading, kind: "me" }]);
   }
 }
 

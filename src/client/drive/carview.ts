@@ -68,6 +68,7 @@ export class CarView {
       g.rotation.y = w.steer + (right ? Math.PI : 0);
       (g.userData.spin as THREE.Group).rotation.x = right ? -w.angle : w.angle;
     });
+    this.model.roll?.();
     const p = root.position, at = ground(p.x, p.z), up = N.set(at.nx, at.ny, at.nz);
     const lift = Math.max(0, p.y - at.y);
     this.contact.position.set(p.x, at.y + 0.015, p.z);
