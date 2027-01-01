@@ -12,8 +12,9 @@ import { settingsSheet } from "../ui/settings.ts";
 import { $, closeAll, sheet, h, note, padMenus, pounds, sheetOpen, stamp } from "../ui/dom.ts";
 import { icon } from "../ui/icons.ts";
 import { featSheet } from "../ui/feats.ts";
-import { ceiling, freePoints, has, HIDEOUTS, nextStep, room, STEP_NAMES, stepCost, STEPS, todo, type News, type Step } from "../../shared/game/career.ts";
-import { blockers, nameOf, runs, type Coat } from "../../shared/game/cars.ts";
+import { apply, ceiling, freePoints, has, HIDEOUTS, nextStep, room, STEP_NAMES, stepCost, STEPS, todo, type News, type Step } from "../../shared/game/career.ts";
+import { colourName, COLOURS } from "../../shared/game/make.ts";
+import { blockers, nameOf, type Coat } from "../../shared/game/cars.ts";
 import { eventOf, weatherAt } from "../../shared/game/events.ts";
 import { TALKS, type Rival } from "../../shared/game/story.ts";
 import { part } from "../../shared/parts.ts";
@@ -64,7 +65,7 @@ async function begin() {
     if (document.hidden) return;
     if (carrying && where === "work" && !work && ++still % 6) return; // The road is loading: leave it the time.
     pace.tick(ms); garage.live = !sheetOpen(); work?.frame(Math.min(0.05, ms / 1000)); garage.frame(ms / 1000); padMenus();
-    if (++frames === 3) { $("#view").classList.add("on"); $("#load").remove(); document.title = "Second Owner"; Object.assign(window, { ready: performance.now() }); }
+    if (++frames === 3) { $("#view").classList.add("on"); $("#load").remove(); document.title = "Second Owner"; Object.assign(window, { ready: performance.now() }); setTimeout(island, 1500); }
   };
   requestAnimationFrame(loop);
   Object.assign(window, { game: { store, post, line, garage, stage, sound, pace, get trip() { return trip; }, get work() { return work; }, get where() { return where; } } });
@@ -74,23 +75,24 @@ async function begin() {
 /** Calm at home, easy on the road, pushing in a race, and one layer more on the last lap. */
 function tunes() { const m = !store.settings.radio || where === "title" ? "off" : where !== "road" ? (trip || carrying ? "off" : "garage") : trip?.racing ? (trip.lastLap ? "last" : "race") : "drive"; if (m !== tuned) { tuned = m; sound.radio(m); } }
 let tuned = "", carrying = false, still = 0;
+/** The island is built in the background as soon as the first picture stands, so that "Drive now" opens the gate quickly. */
+const island = () => void import("./road.ts").then((m) => m.prepare(stage)).catch(() => undefined);
 // ---- first page ----
+const invited = () => !!new URLSearchParams(location.search).get("room") || !!Line.last();
 function title() {
   where = "title"; garage.tagsOn = false; const wide = innerWidth > innerHeight * 1.2, c = garage.mainAt;
   // On a wide screen the name board hangs on the left and the car stands beside it.
   garage.around(wide ? 4.5 : 3.9, 0.62, 0.95, wide ? new THREE.Vector3(c.x - 1.35 * Math.cos(0.62), 0.62, c.z + 1.35 * Math.sin(0.62)) : undefined, 2.2, 6);
   const known = !store.fresh || store.n > 0;
   const go = () => { t.remove(); sound.play("door"); enter(); if (!known) garage.walkTo([4.6, 1.68, 5.0], [1.2, 0.8, -0.6], 1.6); };
-  const t = h("div", { class: "title" }, h("div", { class: "nameboard" }, h("h1", null, "Second", h("br"), "Owner"), h("p", null, known ? `${dayOf(store.state.day)}. The kettle is still warm.` : "Your uncle left you a garage, a wreck, and a log book with five pages missing."), h("div", { class: "row" }, h("button", { class: "enamel", style: "font-size:32px;padding:16px 28px 14px", onclick: go }, known ? "Open the garage" : "Take the key"), h("button", { class: "tape", onclick: () => settings() }, "Settings"))));
+  const t = h("div", { class: "title" }, h("div", { class: "nameboard" }, h("h1", null, "Second", h("br"), "Owner"), h("p", null, known ? `${dayOf(store.state.day)}. The kettle is still warm.` : "Your uncle left you a garage, a wreck, and a log book with five pages missing."), h("div", { class: "row" }, h("button", { class: "enamel", style: "font-size:32px;padding:16px 28px 14px", onclick: go }, known ? "Open the garage" : "Take the key"), store.state.cars[0] && canGo(store.state.cars[0]) && !invited() ? h("button", { class: "enamel red", style: "font-size:32px;padding:16px 28px 14px", onclick: () => { t.remove(); sound.play("door"); enter(); freeDrive(); } }, "Drive now") : null, h("button", { class: "tape", onclick: () => settings() }, "Settings"))));
   ui.append(t); t.querySelector("button")!.focus({ preventScroll: true });
 }
 
 // ---- the garage ----
 let top: HTMLElement | null = null, drawer: HTMLElement | null = null, goal: HTMLElement | null = null;
 function enter() {
-  where = "garage"; garage.tagsOn = true; garage.home(); frameUi(); sound.inside(0.22); if (new URLSearchParams(location.search).get("room") || Line.last()) void letters(); else talks();
-  // The island is built in the background as soon as somebody is at home.
-  setTimeout(() => void import("./road.ts").then((m) => m.prepare(stage)).catch(() => undefined), 2500);
+  where = "garage"; garage.tagsOn = true; garage.home(); frameUi(); sound.inside(0.22); if (invited()) void letters(); else talks();
 }
 
 // ---- friends ----
@@ -119,7 +121,7 @@ function frameUi() {
   const plain = (x: Element | null) => x?.textContent?.replace(/\d+/g, "") ?? "", at = document.activeElement, was = at && (drawer?.contains(at) || top?.contains(at) || goal?.contains(at)) ? plain(at) : "";
   if (was) queueMicrotask(() => { if (document.activeElement === document.body) [...document.querySelectorAll<HTMLElement>("#ui button:not(.veil *)")].find((x) => plain(x) === was)?.focus({ preventScroll: true }); });
   top?.remove(); drawer?.remove(); goal?.remove(); top = drawer = goal = null;
-  if (where !== "garage") return;
+  if (where !== "garage" || rushing) return;
   const s = store.state, w = weatherAt(s.day, s.hour), car = store.car(garage.active);
   top = h("div", { class: "top" }, h("div", { class: "docket" }, dayOf(s.day), h("br"), `${String(s.hour).padStart(2, "0")}:00 · ${w.words}`), h("div", { class: "docket", id: "purse" }, "Purse", h("b", null, pounds(s.money))), h("span", { class: "grow" }), h("button", { class: "icon", "aria-label": "Radio", title: "Radio", onclick: () => { store.keep({ radio: !store.settings.radio }); set("radio"); note(store.settings.radio ? "Radio on." : "Radio off."); } }, icon("radio")), h("button", { class: "icon", "aria-label": "Settings", title: "Settings", onclick: () => settings() }, icon("gear")));
   const b = (id: string, name: string, go: () => void, o: { on?: boolean; done?: boolean; n?: number; off?: boolean } = {}) => h("button", { "data-tool": id, class: `tool ${o.on ? "now" : ""} ${o.done ? "done" : ""}`, onclick: go, disabled: o.off }, icon(id), name, o.n ? h("span", { class: "new" }, String(o.n)) : null);
@@ -132,18 +134,19 @@ function frameUi() {
   }
   if (visiting) { drawer = h("nav", { class: "drawer", "aria-label": "A friend's garage" }, b("back", "Go home", () => { stepHome(); void letters(); }), garage.state.cars.map((c) => b("book", nameOf(c), () => { sound.play("paper"); void garage.choose(c.id); garage.around(4.4, 0.8, 1.5); sheet(nameOf(c), (x) => { x.append(logPages(c)); }); }))); drawer.querySelectorAll<HTMLElement>(".tool").forEach((x) => { x.style.width = "auto"; x.style.paddingInline = "14px"; }); ui.append(top, drawer); return; }
   const g = aim();
-  if (g) { goal = h("div", { class: "goal" }, h("p", null, g[0]), h("small", null, g[1]), g[2] && h("button", { class: "enamel small", style: "margin-top:9px", onclick: g[2][1] }, g[2][0])); ui.append(goal); }
+  if (g) { goal = h("div", { class: "goal" }, h("p", null, g[0]), h("small", null, g[1]), g[2] && h("div", { class: "row", style: "margin-top:9px;gap:9px" }, h("button", { class: "enamel small", onclick: g[2][1] }, g[2][0]), g[3]?.map(([name, go]) => h("button", { class: "tape", onclick: go }, name)))); ui.append(goal); }
   ui.append(top, drawer);
 }
 
 /** One line that says what makes sense now. Nobody has to read a manual. */
-function aim(): [string, string, [string, () => void]?] | null {
+type Way = [string, () => void];
+function aim(): [string, string, Way?, Way[]?] | null {
   const s = store.state, c = store.car(garage.active);
   if (!c) return s.money < 200 ? ["Take the wreck from the yard.", "If you have nothing, it is free.", ["To the yard", auctions]] : ["You need a car. Any car.", "The auction house has four today.", ["To the auction", auctions]];
   const nx = nextStep(c), why = blockers(c).filter((x) => !x.startsWith("Its parts"));
-  if (nx && c.apart === false && nx !== "wash" && nx !== "strip" && nx !== "polish") return [`Next: ${STEP_NAMES[nx].toLowerCase()}.`, "Open the work drawer."];
-  if (nx) return [{ wash: "Wash it first. Then you can see what you have.", strip: "Take it apart, so you can reach the bad places.", sand: "Sand the rust away.", weld: "There are holes. Weld them.", fill: "Knock the dents out.", prime: "Prime the bare metal.", paint: "Now paint. Any colour you like.", polish: "Polish it until it shines.", refit: "Put it back together." }[nx], near ? "It is the bright tool in the drawer." : "Touch the car to walk up to it.", [STEP_NAMES[nx], () => void startWork(nx)]];
-  if (why.length) { const b = c.parts.battery.c < 15 ? s.shelf.find((x) => part(x.id).slot === "battery" && x.c > 40) : undefined; return b ? [`${why[0]}.`, "Your uncle left a good one on the shelf.", ["Fit the battery", () => { if (act({ t: "fit", car: c.id, uid: b.uid })) sound.play("bolt"); }]] : [`${why[0]}.`, "New parts, or a rebuild of the old one.", ["To the parts", () => book("parts")]]; }
+  if (nx && c.apart === false && nx !== "wash" && nx !== "strip" && nx !== "polish") return [`Next: ${STEP_NAMES[nx].toLowerCase()}.`, "Open the work drawer.", ["Do it all fast", allSheet]];
+  if (nx) return [{ wash: "Wash it first. Then you can see what you have.", strip: "Take it apart, so you can reach the bad places.", sand: "Sand the rust away.", weld: "There are holes. Weld them.", fill: "Knock the dents out.", prime: "Prime the bare metal.", paint: "Now paint. Any colour you like.", polish: "Polish it until it shines.", refit: "Put it back together." }[nx], near ? "It is the bright tool in the drawer." : "Touch the car to walk up to it.", [STEP_NAMES[nx], () => void startWork(nx)], [["Do it all fast", allSheet], ...(s.count.km < 1 && canGo(c) ? [["Drive it now", () => freeDrive()] as Way] : [])]];
+  if (why.length) { const b = cell(c); return b ? [`${why[0]}.`, "Your uncle left a good one on the shelf.", ["Fit the battery", () => { if (act({ t: "fit", car: c.id, uid: b.uid })) sound.play("bolt"); }]] : [`${why[0]}.`, "New parts, or a rebuild of the old one.", ["To the parts", () => book("parts")]]; }
   if (!c.alive) return ["Everything is in place.", "The moment you worked for.", ["Turn the key", () => void turnKey()]];
   if (s.count.km < 1) return ["Drive it. You have earned it.", "The gate is open.", ["Drive out", () => freeDrive()]];
   if (s.count.sold === 0 && s.people.length) return ["Somebody is asking for a car.", "Sell this one, or keep it and race it.", ["Listen to them", () => people()]];
@@ -195,32 +198,76 @@ const auctions = () => { sound.play("paper"); garage.walkTo([4.2, 1.65, -3.4], [
 const jobs = () => { sound.play("paper"); jobSheet(store, (id) => void out({ kind: "job", id })); };
 const uncle = () => { sound.play("paper"); uncleSheet(store, (e) => { if (e === "finish") void out({ kind: "finale" }); else if (act({ t: "choose", end: e })) { frameUi(); talks(); } }); };
 const settings = () => { settingsSheet(store, set); };
-const freeDrive = () => { const c = store.car(garage.active); if (!c || !runs(c) || c.apart) { note(c ? "This car does not drive yet." : "You have no car.", "bad"); return; } if (line.view) void post.sync().then(() => line.say({ t: "out", car: c.id })).catch(() => undefined); void out({ kind: "free", car: c.id }); };
+/** A good battery on the shelf, for a car that has a flat one. */
+const cell = (c: Car) => (c.parts.battery.c < 15 ? store.state.shelf.find((x) => part(x.id).slot === "battery" && x.c > 40) : undefined);
+/** It drives, or would with what lies here: a battery from the shelf, and its own doors back on. Rust stops nobody. */
+const canGo = (c: Car) => blockers(c).every((x) => x.startsWith("Its parts") || (x === "The battery is dead" && !!cell(c)));
+const freeDrive = () => void setOff();
+async function setOff() {
+  const id = garage.active || store.state.cars[0]?.id, c = id ? store.car(id) : undefined; if (!c) { note("You have no car.", "bad"); return; }
+  if (!canGo(c)) { note(`It does not drive yet. ${blockers(c).find((x) => !x.startsWith("Its parts") && !(x === "The battery is dead" && cell(c)))}.`, "bad"); return; }
+  const b = cell(c); if (b && !act({ t: "fit", car: c.id, uid: b.uid })) return; if (b) sound.play("bolt");
+  if (c.apart && !(await startWork("refit", undefined, true))) return;
+  // The uncle's own car deserves its moment.
+  if (!c.alive) { if (c.special) { void turnKey(); return; } if (!act({ t: "start", car: c.id })) return; }
+  if (line.view) void post.sync().then(() => line.say({ t: "out", car: c.id })).catch(() => undefined); void out({ kind: "free", car: c.id }); };
 const sleep = () => { garage.walkTo([9.4, 1.6, -1.6], [11.3, 0.7, -1.9]); stage.grade.uniforms.fade.value = 0.02; if (act({ t: "sleep" })) { near = false; garage.tagsOn = true; setTimeout(() => { garage.home(); note(`${dayOf(store.state.day)}. ${weatherAt(store.state.day, 8).words}.`); frameUi(); talks(); }, 700); } };
 
-async function startWork(x: Step, paint?: { colour: string; finish: Coat["finish"] }) {
-  const c = store.car(garage.active); if (!c || where !== "garage") return;
+// ---- all of it, fast ----
+let rushing = false;
+/** What is still to do, in order, and what it costs: the same rules, played through on paper. */
+function planAll(id: string, colour: string) {
+  let s = store.state, why = ""; const steps: Step[] = [];
+  for (let k = 0; k < 16; k++) { const c = s.cars.find((x) => x.id === id)!, step = nextStep(c); if (!step || steps.filter((x) => x === step).length > 1) break; const r = apply(s, { t: "work", car: id, step, q: 0.9, coat: step === "paint" ? { colour, finish: c.coat.finish } : undefined }); if (!r.ok) { why = r.why; steps.push(step); break; } s = r.state; steps.push(step); }
+  return { steps, cost: steps.reduce((t, x) => t + stepCost(store.state, x) + (x === "paint" && store.car(id)!.coat.finish === "metallic" ? 45 : 0), 0), why };
+}
+function allSheet() {
+  const c = store.car(garage.active); if (!c || where !== "garage") return; let colour = c.coat.colour; sound.play("paper");
+  sheet("Do it all fast", (x, s) => {
+    const p = planAll(c.id, colour);
+    x.append(h("p", { class: "hand" }, [...new Set(p.steps)].map((k) => STEP_NAMES[k]).join(", ") + "."), h("p", { class: "quiet" }, "You only watch. It will be good work. Perfect work, which sells for more, needs your own hand."));
+    if (p.steps.includes("paint")) x.append(h("h4", { style: "margin-top:12px" }, `Colour: ${colourName(colour)}`), h("div", { class: "row", style: "gap:8px" }, COLOURS.map(([name, v]) => h("button", { class: `swatch ${v === colour ? "on" : ""}`, style: `background:${v}`, title: name, "aria-label": name, "aria-pressed": String(v === colour), onclick: () => { colour = v; s.draw(); } }))));
+    if (p.why) x.append(h("p", { style: "margin-top:12px" }, `You have ${pounds(store.state.money)}. It stops when the money for the material runs out.`));
+    x.append(h("div", { class: "row", style: "margin-top:16px" }, h("span", null, `Material: ${pounds(p.cost)}`), h("span", { class: "grow" }), h("button", { class: "enamel", onclick: () => { s.close(); void allWork(colour); } }, "Start")));
+  });
+}
+async function allWork(colour: string) {
+  rushing = true; const did: Step[] = [];
+  try {
+    for (let k = 0; k < 16 && where === "garage" && !carrying; k++) {
+      const c = store.car(garage.active), x = c && nextStep(c); if (!c || !x || did.filter((d) => d === x).length > 1) break;
+      if (!(await startWork(x, x === "paint" ? { colour, finish: c.coat.finish } : undefined, true))) break; did.push(x);
+    }
+    const c = store.car(garage.active), b = c && cell(c); if (c && b && !nextStep(c) && act({ t: "fit", car: c.id, uid: b.uid })) { sound.play("bolt"); note("The good battery from the shelf is in."); }
+  } finally { rushing = false; frameUi(); }
+}
+
+/** One step. True when it was done to the end. */
+async function startWork(x: Step, paint?: { colour: string; finish: Coat["finish"] }, quick = false): Promise<boolean> {
+  const c = store.car(garage.active); if (!c || where !== "garage") return false;
   const cost = stepCost(store.state, x) + (x === "paint" && (paint?.finish ?? c.coat.finish) === "metallic" ? 45 : 0);
-  if (store.state.money < cost) { note(`The material costs ${cost}. Drive a job for somebody, that always pays.`, "bad"); return; }
-  if (x === "paint" && !paint) { carBook(doings, c.id, "paint"); return; }
-  if (x === "strip" && c.apart) return; if (x === "refit" && !c.apart) return;
-  if (["sand", "weld", "fill", "prime", "paint"].includes(x) && !c.apart) { note("Take it apart first.", "bad"); return; }
+  if (store.state.money < cost) { note(`The material costs ${cost}. Drive a job for somebody, that always pays.`, "bad"); return false; }
+  if (x === "paint" && !paint) { carBook(doings, c.id, "paint"); return false; }
+  if (x === "strip" && c.apart) return false; if (x === "refit" && !c.apart) return false;
+  if (["sand", "weld", "fill", "prime", "paint"].includes(x) && !c.apart) { note("Take it apart first.", "bad"); return false; }
   closeAll(); where = "work"; frameUi(); near = true; garage.tagsOn = false;
   if ((x === "paint" || x === "prime") && has(store.state, "room")) { stage.grade.uniforms.fade.value = 0.02; await garage.toPaintRoom(true); }
-  work = new Work(garage, store, x, paint);
+  work = new Work(garage, store, x, paint, quick); let ok = false;
   const o = await work.finished(); work = null; where = "garage";
   if (o) {
     const q = o.q * ceiling(store.state, x);
-    if (act({ t: "work", car: c.id, step: x, q: o.q, coat: x === "paint" ? paint : undefined })) { sound.play("stamp"); stamp(q > 0.93 ? "Perfect" : q > 0.8 ? "Good work" : q > 0.6 ? "It will do" : "In a hurry", x === "refit" ? "In one piece again" : STEP_NAMES[x], 1100); }
+    if (act({ t: "work", car: c.id, step: x, q: o.q, coat: x === "paint" ? paint : undefined })) { ok = true; sound.play("stamp"); stamp(q > 0.93 ? "Perfect" : q > 0.8 ? "Good work" : q > 0.6 ? "It will do" : "In a hurry", x === "refit" ? "In one piece again" : STEP_NAMES[x], quick ? 600 : 1100); }
   }
   if (garage.painting) { await garage.toPaintRoom(false); }
-  garage.around(3.5, 0.85, 1.4); frameUi();
+  // The bodywork shows the new state before the next tool touches it.
+  if (quick) { await garage.sync(store.state); while (garage.working) await new Promise((f) => setTimeout(f, 30)); }
+  garage.around(3.5, 0.85, 1.4); frameUi(); return ok;
 }
 
 async function turnKey() {
   const c = store.car(garage.active); if (!c || where !== "garage") return;
   const why = blockers(c); if (why.length) { sound.play("bad"); note(`${why[0]}.`, "bad"); return; }
-  closeAll(); where = "work"; frameUi(); near = true; await ignite(garage, store, !c.alive); where = "garage"; garage.around(3.5, 0.85, 1.4); frameUi(); talks();
+  closeAll(); where = "work"; frameUi(); near = true; const go = await ignite(garage, store, !c.alive); where = "garage"; garage.around(3.5, 0.85, 1.4); frameUi(); if (go) freeDrive(); else talks();
 }
 
 /** Out through the gate, and back again with whatever happened. */
@@ -271,6 +318,6 @@ store.on((s, a) => {
 });
 document.addEventListener("sheets", () => { if (!sheetOpen() && where === "garage" && garage) { if (!near) garage.home(); frameUi(); if (!visiting) talks(); } });
 addEventListener("error", (e) => { if (/WebGL|context/i.test(e.message)) note("The picture had to restart. Load the page again if it stays dark.", "bad"); });
-void HIDEOUTS; void part; void eventOf; void (null as Rival | null); void runs;
+void HIDEOUTS; void part; void eventOf; void (null as Rival | null);
 begin().catch((e) => { console.error(e); what.textContent = "Something did not load. Check the connection and load the page again."; });
 export { act, tell, store };
