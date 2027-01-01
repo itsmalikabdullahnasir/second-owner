@@ -5,6 +5,7 @@ import { copy } from "./copy.ts";
 import { eventOf, LIMIT, weatherAt, type Letter } from "./events.ts";
 import { colourName, makeCar } from "./make.ts";
 import { BIDDERS, likes, newCustomer, REPLY, type Customer, type Talk } from "./people.ts";
+import { CHAIN_TOP, featOf, FEATS, PERKS, skillsFrom, STAR_PAY, starsFor, UNIT } from "./feats.ts";
 import { Dice, hash } from "./random.ts";
 import { FINDS, rivalOf, RIVALS } from "./story.ts";
 
@@ -77,7 +78,17 @@ export interface State {
   ending: string;
   count: { sold: number; restored: number; races: number; wins: number; km: number; earned: number; honest: number };
   steps: Record<string, Partial<Record<Step, number>>>;
+  /** Best value at each challenge of the open road. Lives from before there were any do not have this. */
+  feats?: Record<string, number>;
+  /** All skill points ever banked, and what was bought with them. */
+  xp?: number;
+  perks?: string[];
 }
+export const starsOf = (s: State) => FEATS.reduce((n, f) => n + starsFor(f, s.feats?.[f.id] ?? 0), 0);
+export const perk = (s: State, id: string) => !!s.perks?.includes(id);
+/** Skill points that are not spent yet. */
+export const freePoints = (s: State) => skillsFrom(s.xp ?? 0) - (s.perks ?? []).reduce((n, id) => n + (PERKS.find((p) => p.id === id)?.cost ?? 0), 0);
+export const stepCost = (s: State, step: Step) => Math.round(COST[step] * (perk(s, "hands") ? 0.75 : 1));
 
 export type Harmed = { dents: Dent[]; radiator?: number; springs?: number; lamps?: number; glass?: number; tyres?: number; km: number };
 export type Action =
@@ -109,6 +120,9 @@ export type Action =
   | { t: "drive"; car: string; harm: Harmed }
   | { t: "find"; spot: string }
   | { t: "gull"; id: string }
+  | { t: "feat"; id: string; value: number }
+  | { t: "chain"; points: number }
+  | { t: "perk"; id: string }
   | { t: "sleep" }
   | { t: "choose"; end: "finish" | "give" | "sell" };
 
@@ -124,13 +138,16 @@ export const STOPS: { name: string; at: [number, number] }[] = [
   { name: "the ferry quay", at: [300, -540] }, { name: "the market square", at: [60, -330] }, { name: "the lighthouse road", at: [765, -120] }, { name: "the hill farm", at: [470, 640] }, { name: "the quarry gate", at: [-540, 360] }, { name: "the airfield gate", at: [-520, 60] }, { name: "the west beach", at: [-760, -480] }, { name: "the north shore", at: [-60, 760] }, { name: "the net store", at: [-130, -500] },
 ];
 /** Barns, yards and sheds where something stands under a sheet. */
-export const HIDEOUTS: { id: string; name: string; at: [number, number]; body: BodyId; state: number; price: number; line: string }[] = [
+export const HIDEOUTS: { id: string; name: string; at: [number, number]; body: BodyId; state: number; price: number; line: string; /** Stars from the road that open the lock. */ stars?: number }[] = [
   { id: "barn", name: "Hill farm barn", at: [500, 610], body: "drover", state: 0.22, price: 350, line: "Behind the hay: four flat tyres and a bird's nest." },
   { id: "hangar", name: "Airfield hangar", at: [-560, 110], body: "corrin", state: 0.18, price: 1500, line: "Under a parachute, somebody's long bonnet." },
   { id: "nets", name: "Behind the net store", at: [-150, -470], body: "minnow", state: 0.3, price: 180, line: "Used to dry nets on. The roof has a pattern." },
   { id: "crane", name: "Under the quarry crane", at: [-610, 470], body: "drover", state: 0.15, price: 0, line: "Take it, says the foreman. Please." },
   { id: "beach", name: "Boat shed, west beach", at: [-790, -440], body: "minnow", state: 0.12, price: 0, line: "The tide has been inside. More than once." },
   { id: "manor", name: "Coach house on the north road", at: [120, 800], body: "kestrel", state: 0.14, price: 5200, line: "Low, black with dust, and very quiet." },
+  { id: "hairpin", name: "Hut by the third hairpin", at: [694, 358], body: "stoat", state: 0.2, price: 2400, line: "It won the hill climb once. Then the hill won." },
+  { id: "lifeboat", name: "Old lifeboat house", at: [760, -190], body: "brawler", state: 0.16, price: 3600, line: "Came off a ship in 1971 and never fitted down the High Street." },
+  { id: "box", name: "The last container", at: [390, -514], body: "rook", state: 0.34, price: 0, stars: 20, line: "Number 46 on the door. Nobody collected it. Two seats, one wing, and eight thousand turns a minute." },
 ];
 
 /** Twelve tin gulls that somebody hid all over the island. */
@@ -164,7 +181,7 @@ const carOf = (s: State, id: string): Car => {
   s.cars = [...s.cars];
   return (s.cars[k] = copy(s.cars[k]));
 };
-const fresh = (s: State): State => ({ ...s, shelf: copy(s.shelf), tools: [...s.tools], people: copy(s.people), talk: copy(s.talk), secrets: [...s.secrets], count: { ...s.count }, best: copy(s.best), steps: { ...s.steps }, pages: [...s.pages], finds: [...s.finds], heard: [...s.heard], waiting: [...s.waiting], spots: [...s.spots], entered: s.entered && { ...s.entered }, lots: [...s.lots], jobs: [...s.jobs], gone: [...s.gone] });
+const fresh = (s: State): State => ({ ...s, shelf: copy(s.shelf), tools: [...s.tools], people: copy(s.people), talk: copy(s.talk), secrets: [...s.secrets], count: { ...s.count }, best: copy(s.best), steps: { ...s.steps }, feats: { ...s.feats }, perks: [...(s.perks ?? [])], pages: [...s.pages], finds: [...s.finds], heard: [...s.heard], waiting: [...s.waiting], spots: [...s.spots], entered: s.entered && { ...s.entered }, lots: [...s.lots], jobs: [...s.jobs], gone: [...s.gone] });
 const pay = (s: State, sum: number, why = "You can not afford that.") => { if (s.money < sum) no(why); s.money -= sum; };
 export const write = (car: Car, e: Entry) => { car.log.push(e); if (car.log.length > 70) { const k = car.log.findIndex((x) => x.day >= 0 && (x.kind === "race" || x.kind === "repair")); car.log.splice(k < 0 ? 1 : k, 1); } };
 const say = (list: readonly string[], d: Dice, p = 0) => d.pick(list).replace("{p}", p.toLocaleString("en-GB"));
@@ -184,7 +201,7 @@ function morning(s: State, d: Dice) {
       write(old, { day: s.day, kind: "note", by: "Crane & Co", text: "Handed in by its owner. 'It was lovely, but.'" });
       return old;
     }
-    const r = d.next() + s.rep / 200, body: BodyId = r < 0.45 ? "minnow" : r < 0.72 ? "drover" : r < 1.02 ? "corrin" : "kestrel";
+    const r = d.next() + s.rep / 200, body: BodyId = r < 0.43 ? "minnow" : r < 0.68 ? "drover" : r < 0.88 ? "corrin" : r < 0.97 ? "stoat" : r < 1.06 ? "brawler" : r < 1.28 ? "kestrel" : "rook";
     return makeCar(d, id, body, k === 0 ? d.between(0.05, 0.3) : d.between(0.08, 0.72), s.day);
   };
   s.lots = [0, 1, 2, 3].map((k) => {
@@ -275,7 +292,7 @@ function work(s: State, a: Extract<Action, { t: "work" }>, d: Dice, news: News[]
   if (["sand", "weld", "fill", "prime", "paint"].includes(step) && !car.apart) no("Take it apart first.");
   if (step === "strip" && car.apart) no("It is already in pieces.");
   if (step === "refit" && !car.apart) no("Nothing is off.");
-  pay(s, COST[step] + (step === "paint" && a.coat?.finish === "metallic" ? 45 : 0), "Not enough money for the material.");
+  pay(s, stepCost(s, step) + (step === "paint" && a.coat?.finish === "metallic" ? 45 : 0), "Not enough money for the material.");
   const keep = 1 - q;
   for (const p of PANELS) {
     const k = car.skin[p], bumper = p.startsWith("bumper");
@@ -365,7 +382,7 @@ function act(s: State, a: Action, news: News[]) {
     }
     case "dress": {
       const car = carOf(s, a.car), c = a.coat, hex = /^#[0-9a-f]{6}$/i;
-      if (![c.stripeColour, c.rim].every((x) => hex.test(x)) || !["none", "twin", "single", "side", "band"].includes(c.stripe) || c.stickers.length > 12) no("That design does not work.");
+      if (![c.stripeColour, c.rim].every((x) => hex.test(x)) || !["none", "twin", "single", "side", "band", "claw"].includes(c.stripe) || c.stickers.length > 12) no("That design does not work.");
       const changed = c.stripe !== car.coat.stripe || c.stripeColour !== car.coat.stripeColour || c.rim !== car.coat.rim || c.stickers.length !== car.coat.stickers.length || a.plate !== car.plate;
       if (changed) pay(s, 15);
       car.coat = { ...car.coat, stripe: c.stripe, stripeColour: c.stripeColour, rim: c.rim, name: c.name.slice(0, 20), stickers: c.stickers.map((k) => ({ kind: String(k.kind).slice(0, 12), colour: hex.test(k.colour) ? k.colour : "#ffffff", side: k.side === "R" ? "R" : k.side === "T" ? "T" : "L", x: clamp(k.x, -1, 1), y: clamp(k.y, -1, 1), size: clamp(k.size, 0.05, 1), turn: Number(k.turn) || 0, text: k.text === undefined ? undefined : clean(k.text, 14) })) };
@@ -472,7 +489,7 @@ function act(s: State, a: Action, news: News[]) {
       if (place === 1) { b.wins++; car.wins++; s.count.wins++; s.rep = clamp(s.rep + (e.grade === "D" ? 2 : 3)); } else if (place <= 3) s.rep = clamp(s.rep + 1);
       b.place = Math.min(b.place, place); if (a.time > 0 && place < 90) b.time = b.time ? Math.min(b.time, a.time) : a.time;
       s.best[e.id] = b;
-      if (prize) { prize = Math.round(prize * (1 + 0.04 * clamp(a.helps, 0, 5)) * (a.touches === 0 && e.field > 1 ? 1.08 : 1)); s.money += prize; s.count.earned += prize; news.push({ kind: "money", text: e.name, amount: prize }); }
+      if (prize) { prize = Math.round(prize * (1 + 0.04 * clamp(a.helps, 0, 5)) * (a.touches === 0 && e.field > 1 ? 1.08 : 1) * (perk(s, "poster") ? 1.1 : 1)); s.money += prize; s.count.earned += prize; news.push({ kind: "money", text: e.name, amount: prize }); }
       if (a.touches === 0 && place < 90 && e.field > 1) s.clean++;
       write(car, { day: s.day, kind: place === 1 ? "win" : "race", by: s.name, text: words + (blows > 25 ? " Came home bent." : "") });
       if (blows > 40) write(car, { day: s.day, kind: "crash", by: s.name, text: `Hit something hard at ${e.name}.` });
@@ -520,9 +537,10 @@ function act(s: State, a: Action, news: News[]) {
     case "find": {
       const h = need(HIDEOUTS.find((x) => x.id === a.spot), "Nothing is there.");
       if (s.spots.includes(h.id)) no("You have already been here.");
+      if (starsOf(s) < (h.stars ?? 0)) no(`The lock wants ${h.stars} stars. You have ${starsOf(s)}.`);
       if (s.cars.length >= room(s)) no("There is no room in your garage.");
       pay(s, h.price); s.spots.push(h.id);
-      const car = makeCar(d, `c${s.next++}`, h.body, h.state, s.day); car.paid = h.price; car.alive = false;
+      const car = makeCar(d, `c${s.next++}`, h.body, h.state, s.day); if (BODIES[h.body].coat) car.coat = { ...car.coat, ...BODIES[h.body].coat }; car.paid = h.price; car.alive = false;
       write(car, { day: s.day, kind: "sold", by: s.name, text: `Found: ${h.name}. ${h.line}`, price: h.price });
       s.cars = [...s.cars, car]; news.push({ kind: "stamp", text: "FOUND" });
       return;
@@ -531,6 +549,33 @@ function act(s: State, a: Action, news: News[]) {
       const g = need(GULLS.find((x) => x.id === a.id), "Nothing is there."); if (s.spots.includes(g.id)) no("You have that one.");
       s.spots.push(g.id); const n = s.spots.filter((x) => /^g\d+$/.test(x)).length; s.money += 25; news.push({ kind: "money", text: `Tin gull ${n} of ${GULLS.length}`, amount: 25 });
       if (n === GULLS.length) { s.money += 600; s.rep = clamp(s.rep + 4); news.push({ kind: "stamp", text: "ALL TWELVE" }, { kind: "money", text: "Mrs Marsh made them. She pays what she promised", amount: 600 }); }
+      return;
+    }
+    case "feat": {
+      const f = need(featOf(a.id), "Nobody measures that."), old = s.feats![f.id] ?? 0, v = Math.round(a.value * 10) / 10, had = starsFor(f, old), now = starsFor(f, v);
+      if (v <= old) no("You have done better.");
+      s.feats![f.id] = v;
+      if (now > had) {
+        let sum = 0; for (let k = had; k < now; k++) sum += STAR_PAY[k];
+        const before = starsOf(s) - (now - had), box = HIDEOUTS.find((h) => h.stars)!;
+        s.money += sum; s.count.earned += sum; s.rep = clamp(s.rep + 0.3 * (now - had));
+        news.push({ kind: "stamp", text: "★".repeat(now) }, { kind: "money", text: `${f.name}, ${Math.round(v).toLocaleString("en-GB")} ${UNIT[f.kind]}`, amount: sum });
+        if (before < box.stars! && starsOf(s) >= box.stars! && !s.spots.includes(box.id)) news.push({ kind: "find", text: `${box.stars} stars. Somebody has left a key in your letter box. The tag says: ${box.name}.` });
+      }
+      return;
+    }
+    case "chain": {
+      const v = Math.round(clamp(a.points, 0, CHAIN_TOP)), was = skillsFrom(s.xp ?? 0); if (!v) no("That was nothing.");
+      s.xp = (s.xp ?? 0) + v; const more = skillsFrom(s.xp) - was;
+      if (perk(s, "purse")) { const sum = Math.floor(v / 150); if (sum) { s.money += sum; s.count.earned += sum; } }
+      if (more > 0) news.push({ kind: "note", text: more === 1 ? "A skill point" : `${more} skill points` });
+      return;
+    }
+    case "perk": {
+      const p = need(PERKS.find((x) => x.id === a.id), "There is no such talent.");
+      if (perk(s, p.id)) no("You have it already.");
+      if (freePoints(s) < p.cost) no("Not enough skill points.");
+      s.perks!.push(p.id); news.push({ kind: "stamp", text: "LEARNT" });
       return;
     }
     case "sleep": {
