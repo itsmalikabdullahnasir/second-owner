@@ -12,10 +12,10 @@ export class Site {
   async open() { if (!SITE) { rmSync(`.wrangler/test-${this.port}`, { recursive: true, force: true }); await this.start(); } }
   async start() {
     await free(this.port); await free(this.port + 100);
-    this.server = spawn(process.execPath, ["node_modules/wrangler/bin/wrangler.js", "dev", "--port", String(this.port), "--inspector-port", String(this.port + 100), "--persist-to", `.wrangler/test-${this.port}`, "--var", "SEAT_MS:3000", "--log-level", "error"], { stdio: ["ignore", "ignore", "inherit"] });
+    this.server = spawn(process.execPath, ["node_modules/wrangler/bin/wrangler.js", "dev", "--port", String(this.port), "--inspector-port", String(this.port + 100), "--persist-to", `.wrangler/test-${this.port}`, "--var", "SEAT_MS:3000", "--log-level", "error"], { stdio: ["ignore", "ignore", "inherit"], detached: process.platform !== "win32" });
     for (let k = 0; k < 150; k++) { try { if ((await fetch(`${this.base}/api/health`)).ok) return; } catch { /* not yet */ } await wait(300); } throw new Error("The server did not start.");
   }
-  async stop() { const s = this.server; this.server = null; if (!s?.pid) return; if (process.platform === "win32") await new Promise((r) => spawn("taskkill", ["/pid", String(s.pid), "/t", "/f"], { stdio: "ignore" }).on("exit", r)); else s.kill("SIGKILL"); await wait(600); }
+  async stop() { const s = this.server; this.server = null; if (!s?.pid) return; if (process.platform === "win32") await new Promise((r) => spawn("taskkill", ["/pid", String(s.pid), "/t", "/f"], { stdio: "ignore" }).on("exit", r)); else { try { process.kill(-s.pid, "SIGKILL"); } catch { s.kill("SIGKILL"); } } await wait(600); }
   /** Takes the test garages out of the book again. */
   async close() { const key = process.env.TEST_KEY ?? "local-tests-only"; if (this.all.length) { const r = await this.all[0].post("/api/forget", { ids: this.all.map((f) => f.id) }, { "x-test": key }); if (r.status !== 200) console.log("Test garages could not be removed:", r.status); } for (const f of this.all) f.cut(); await this.stop(); }
   person = async (name: string, cars = 3, days = 16) => { const f = new Friend(this.base, name); f.work(cars, days); await f.join(); this.all.push(f); return f; };

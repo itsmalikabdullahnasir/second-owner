@@ -12,7 +12,7 @@ export class Friend {
   constructor(base: string, name: string) { this.base = base; this.s = newCareer(this.seed); this.do({ t: "name", name }); }
   do(a: Action) { const r = apply(this.s, a); if (!r.ok) throw new Error(r.why); this.s = r.state; this.queue.push(a); return r; }
   async post(path: string, body: unknown = {}, head: Record<string, string> = {}) { const r = await fetch(this.base + path, { method: "POST", body: JSON.stringify(body), headers: { authorization: `Owner ${this.id}.${this.key}`, ...head } }); return { status: r.status, j: (await r.json()) as Record<string, never> }; }
-  async join() { const r = await this.post("/api/join"); if (r.status !== 200) throw new Error(JSON.stringify(r.j)); Object.assign(this, r.j); await this.sync(); return this; }
+  async join() { const r = await this.post("/api/join", {}, process.env.TEST_KEY ? { "x-test": process.env.TEST_KEY } : {}); if (r.status !== 200) throw new Error(JSON.stringify(r.j)); Object.assign(this, r.j); await this.sync(); return this; }
   async sync(full = false) {
     do { const acts = this.queue.slice(0, 250), r = await this.post("/api/sync", { seed: this.seed, from: this.n + 1, rev: this.rev, acts, full }); if (r.status !== 200) throw new Error(`sync ${r.status}`); const j = r.j as unknown as { n: number; rev: number; sum: number; refused: number; state?: State }; this.queue.splice(0, acts.length); this.n = j.n; this.rev = j.rev; this.refused += j.refused; if (j.state) this.s = j.state; else if (!this.queue.length && j.sum !== sumOf(this.s)) throw new Error("The two books differ."); } while (this.queue.length); return this.s;
   }

@@ -34,7 +34,7 @@ export class Ledger extends DurableObject<Env> {
 
   // ---- people ----
   async join(from: string) {
-    if (this.often(`j${from}`, 30)) return null;
+    if (from && this.often(`j${from}`, 60)) return null;
     const id = crypto.randomUUID(), key = letters(32), code = letters(12), [k, c] = [await sha(key), await sha(code)];
     this.sql.exec("INSERT INTO player(id, key, code, budget, seen) VALUES (?, ?, ?, ?, ?)", id, k, c, 100 * HOUR, Date.now());
     return { id, key, code };

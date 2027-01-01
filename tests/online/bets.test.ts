@@ -26,6 +26,6 @@ describe.concurrent("bets", () => {
   it("four friends on a bad line finish, and one who leaves does not stop them", async () => {
     const f = await Promise.all(["Ida", "Jo", "Kai", "Lu"].map((n) => person(n, 2))), code = await f[0].room(); for (const x of f) { await x.enter(code); x.delay = 75 + Math.random() * 75; x.loss = 0.12; } const was = plates(...f), sum = gold(...f); f[0].say({ t: "race", circuit: "quarry", laps: 1, night: true, bet: true }); await f[3].till(() => !!f[3].view!.race); for (const x of f) await ready(x, "money"); await wait(400);
     for (const step of [1, 2] as const) { for (const x of f) x.say({ t: "sure", rev: x.view!.race!.rev, step }); await wait(700); } for (const x of f) await x.till(() => x.view!.race?.phase === "load", 20000); for (const x of f) x.say({ t: "loaded" }); await Promise.all([f[0].drive(38), f[1].drive(45), f[2].drive(41), f[3].drive(44, { stop: 0.5 }).then(() => f[3].cut())]);
-    await f[0].till(() => f[0].view!.race?.phase === "over", 30000); expect(f[0].view!.race!.winner).toBe(f[1].id); expect(f[0].view!.race!.runners.find((r) => r.id === f[3].id)!.out).toBe("left"); await look(...f); expect(plates(...f)).toEqual(was); expect(gold(...f)).toBe(sum); expect(f[1].s.money).toBeGreaterThan(f[0].s.money - 1e6);
-  }, 120000);
+    /* The public server keeps a lost seat for 60 seconds, the local one for 3. */ await f[0].till(() => f[0].view!.race?.phase === "over", process.env.SITE ? 90000 : 30000); expect(f[0].view!.race!.winner).toBe(f[1].id); expect(f[0].view!.race!.runners.find((r) => r.id === f[3].id)!.out).toBe("left"); await look(...f); expect(plates(...f)).toEqual(was); expect(gold(...f)).toBe(sum); expect(f[1].s.money).toBeGreaterThan(f[0].s.money - 1e6);
+  }, 200000);
 });

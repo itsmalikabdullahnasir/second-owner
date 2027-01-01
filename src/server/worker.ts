@@ -23,7 +23,7 @@ export default {
       if (req.method !== "POST") return json({ why: "Nothing here." }, 404);
       if (Number(req.headers.get("content-length") ?? 0) > 900_000) return json({ why: "Too much at once." }, 413);
       const [id, key] = (req.headers.get("authorization") ?? "").replace("Owner ", "").split(".");
-      if (path === "/api/join") { const r = await ledger.join(from); return r ? json(r) : json({ why: "Too many new garages from one place. Try again in an hour." }, 429); }
+      if (path === "/api/join") { const r = await ledger.join(env.TEST_KEY && req.headers.get("x-test") === env.TEST_KEY ? "" : from); return r ? json(r) : json({ why: "Too many new garages from one place. Try again in an hour." }, 429); }
       if (path === "/api/recover") { const b = (await req.json().catch(() => ({}))) as { code?: unknown }, r = await ledger.recover(String(b.code ?? "").slice(0, 40), from); return "id" in r ? json(r) : json({ why: r.why === "often" ? "Too many tries. Wait an hour." : "No garage has this code. Look at the letters again." }, r.why === "often" ? 429 : 404); }
       if (path === "/api/sync" && id && key) { const r = await ledger.sync(id, key, await req.json().catch(() => null)); return r.ok ? json(r) : json({ why: r.why }, r.why === "who" ? 401 : 400); }
       if (path === "/api/room" && id && key) {
