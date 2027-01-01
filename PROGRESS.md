@@ -19,7 +19,7 @@ A new session continues from the first open line. Rules that always apply: commi
 
 ## Running it here
 - `npm run dev` for the pages (5180 with `--port 5180`), `npm run server` for the rooms (port 18780)
-- `npx vitest run tests/online` starts its own servers on 18801 to 18805; `SITE=https://… npx vitest run tests/online` tests the public address
+- `npx vitest run tests/online` starts its own servers on 18801 to 18805; `SITE=https://… npx vitest run tests/online` tests the public address (`https://second-owner.vercel.app`, with `TEST_KEY` from `.env.live`)
 - Never use 3100, 8787, 8788, 8790 or 8798: other projects on this computer use them
 
 ## Tools
