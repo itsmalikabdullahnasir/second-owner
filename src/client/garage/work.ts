@@ -153,7 +153,7 @@ export class Work {
     const least = this.step === "paint" ? 0.35 : 0.3; this.enough.disabled = this.progress < least;
     if (this.progress > 0.965) { this.finishUp(); return; }
     // Show where something is left, once most of it is done.
-    const left = this.progress > 0.7 && !on ? skin.left() : null, p = left ? C.screen(left) : null;
+    const left = (this.progress > 0.7 || skin.few) && !on ? skin.left() : null, p = left ? C.screen(left) : null;
     this.ring.classList.toggle("off", !p?.ahead); if (p) this.ring.style.transform = `translate(${p.x}px,${p.y}px)`;
   }
 

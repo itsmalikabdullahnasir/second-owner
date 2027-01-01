@@ -18,7 +18,9 @@ export class Towed {
   snap() { const h = this.hook(), q = this.behind.rotation; this.heading = Math.atan2(2 * (q.x * q.z + q.y * q.w), 1 - 2 * (q.x ** 2 + q.y ** 2)); this.at.set(h.x - Math.sin(this.heading) * (1.7 + this.long), 0, h.z - Math.cos(this.heading) * (1.7 + this.long)); this.update(); }
   update() {
     const h = this.hook(), rope = 1.7, d = rope + this.long, dx = h.x - this.at.x, dz = h.z - this.at.z, l = Math.hypot(dx, dz); if (l > 30) { this.snap(); return; }
-    if (l > d) { this.at.x += (dx / l) * (l - d); this.at.z += (dz / l) * (l - d); const w = Math.atan2(dx, dz); this.heading += Math.atan2(Math.sin(w - this.heading), Math.cos(w - this.heading)) * Math.min(1, (l - d) * 1.2); }
+    // A tight rope pulls. When the truck rolls back, its bumper pushes, and nobody drives through the broken car.
+    const near = this.long + 0.55, off = l > d ? l - d : l < near ? l - near : 0;
+    if (off && l > 0.01) { this.at.x += (dx / l) * off; this.at.z += (dz / l) * off; const w = Math.atan2(dx, dz); this.heading += Math.atan2(Math.sin(w - this.heading), Math.cos(w - this.heading)) * Math.min(1, Math.abs(off) * 1.2); }
     const s = Math.sin(this.heading), c = Math.cos(this.heading), y = (a: number) => heightAt(this.land, this.at.x + s * a, this.at.z + c * a), f = y(1.3), b = y(-1.3), r = this.model.root; const moved = r.position.distanceTo(new THREE.Vector3(this.at.x, (f + b) / 2, this.at.z));
     r.position.set(this.at.x, (f + b) / 2, this.at.z); r.rotation.set(-Math.atan2(f - b, 2.6), this.heading, 0, "YXZ"); this.shade.position.copy(r.position); this.shade.position.y += 0.015; this.shade.rotation.copy(r.rotation);
     for (const [i, w] of this.model.wheels.entries()) (w.userData.spin as THREE.Group).rotation.x += ((i % 2 ? -1 : 1) * Math.min(2, moved)) / 0.3;

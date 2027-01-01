@@ -20,6 +20,8 @@ const n3 = (() => {
   return (x: number, y: number, z: number) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), s = (f: number) => f * f * (3 - 2 * f), a = s(x - i), b = s(y - j), c = s(z - k), m = (p: number, q: number, t: number) => p + (q - p) * t; return m(m(m(h(i, j, k), h(i + 1, j, k), a), m(h(i, j + 1, k), h(i + 1, j + 1, k), a), b), m(m(h(i, j, k + 1), h(i + 1, j, k + 1), a), m(h(i, j + 1, k + 1), h(i + 1, j + 1, k + 1), a), b), c); };
 })();
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** At least as many places to work on. */
+const FEW = 26;
 const spots = (x: number, y: number, z: number, seed: number[], amount: number) => {
   if (amount < 0.02) return 0;
   const c = (k: number, o: number) => n3((x * 3.1 + seed[0]) * k + o, (y * 3.1 + seed[1]) * k + o, (z * 3.1 + seed[2]) * k + o);
@@ -48,6 +50,8 @@ export class SkinView {
   finish: THREE.WebGLRenderTarget;
   pieces: Piece[] = [];
   probes: Probe[] = [];
+  /** There was hardly anything to do, so the places are shown from the start. */
+  few = false;
   private camera = new THREE.Camera();
   private scene = new THREE.Scene();
   private compose: THREE.ShaderMaterial[];
@@ -136,7 +140,7 @@ export class SkinView {
       list.push({ p, area, total });
     }
     const all = list.reduce((t, l) => t + l.total, 0);
-    this.probes = [];
+    this.probes = []; const faint: typeof this.probes = [];
     for (const { p, area, total } of list) {
       const g = p.mesh.geometry, pos = g.getAttribute("position"), nor = g.getAttribute("normal"), ix = g.index!, much = Math.round((count * total) / all), k = skin[p.panel];
       for (let q = 0; q < much; q++) {
@@ -149,9 +153,12 @@ export class SkinView {
         // Out of reach: inside faces, the underside, the back of the door skins.
         if (wn.y < -0.35 || w.y < 0.2 || wn.x * w.x < -0.12 * Math.abs(w.x) || (wn.z * w.z < -0.8 && Math.abs(w.z) > 1.2)) continue;
         const need = kind === "wash" ? k.dirt / 100 : kind === "sand" ? spots(w.x, w.y, w.z, this.seed, k.rust / 100) : kind === "prime" ? spots(w.x, w.y, w.z, this.seed, k.bare / 100) * (1 - k.prime / 140) : 1;
-        if (need > 0.12) this.probes.push({ mesh: p.mesh, at, normal: n.clone(), panel: p.panel, need, done: 0, thick: 0 });
+        const probe = { mesh: p.mesh, at, normal: n.clone(), panel: p.panel, need, done: 0, thick: 0 };
+        if (need > 0.12) this.probes.push(probe); else if (kind === "sand" ? k.rust > 8 : kind === "prime" ? k.bare > 4 && k.prime < 45 : false) faint.push({ ...probe, need: need + (kind === "sand" ? k.rust : k.bare) / 1000 });
       }
     }
+    // So little rust or bare metal that nothing counts: then the worst panel does. Nobody pays for work that is over before it begins.
+    this.few = this.probes.length < FEW; if (this.few) for (const q of faint.sort((x, y) => y.need - x.need).slice(0, FEW - this.probes.length)) this.probes.push({ ...q, need: 0.15 });
     return this.probes;
   }
 
