@@ -2,7 +2,8 @@ import { DurableObject } from "cloudflare:workers";
 import { apply, newCareer, room, write, type Action, type Harmed, type State } from "../shared/game/career.ts";
 import { nameOf, runs, worth, type Car } from "../shared/game/cars.ts";
 import { bruise, checkOffer, empty, give, NOTHING, shown, sumOf, swap, take, wonLine, type Offer, type Pot } from "../shared/online/deal.ts";
-import { impossible, secondsOf } from "../shared/online/gates.ts";
+import { impossible } from "../shared/online/best.ts";
+import { secondsOf } from "../shared/online/gates.ts";
 import type { Goods } from "../shared/online/talk.ts";
 import { action, sync as syncShape } from "./schema.ts";
 import type { Env } from "./worker.ts";
@@ -57,7 +58,7 @@ export class Ledger extends DurableObject<Env> {
     for (let i = 0; i < b.acts.length; i++) {
       const at = b.from + i; if (at <= n) continue; if (at !== n + 1) { refused++; break; }
       n = at; const a = action.safeParse(b.acts[i]); if (!a.success) { refused++; continue; }
-      const act = a.data as Action, cost = secondsOf(act); if (budget < cost || impossible(act, s.entered?.event)) { refused++; if (act.t === "race") s = { ...s, entered: null }; continue; }
+      const act = a.data as Action, cost = secondsOf(act); if (budget < cost || impossible(act, s.entered?.event, s.cars.find((c) => c.id === s.entered?.car))) { refused++; if (act.t === "race") s = { ...s, entered: null }; continue; }
       let r; try { r = apply(s, act); } catch { refused++; continue; }
       if (!r.ok || !Number.isFinite(r.state.money) || !Number.isFinite(r.state.rep)) { refused++; continue; }
       s = r.state; budget -= cost;

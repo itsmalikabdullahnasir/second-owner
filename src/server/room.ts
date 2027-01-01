@@ -1,13 +1,15 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Harmed } from "../shared/game/career.ts";
-import { FAULTS, nameOf, worth, type Car, type Spot } from "../shared/game/cars.ts";
+import { FAULTS, nameOf, specOf, worth, type Car, type Spot } from "../shared/game/cars.ts";
 import { rivalCar } from "../shared/game/field.ts";
 import { makeCar } from "../shared/game/make.ts";
 import { BIDDERS } from "../shared/game/people.ts";
 import { Dice } from "../shared/game/random.ts";
 import { empty, NOTHING, shown, sumOf, type Offer } from "../shared/online/deal.ts";
-import { FASTEST, gates, leastLap, REACH } from "../shared/online/gates.ts";
+import { leastTime } from "../shared/online/best.ts";
+import { FASTEST, gates, REACH } from "../shared/online/gates.ts";
 import { SIZE, unpack } from "../shared/online/motion.ts";
+import { ENOUGH, look, watchOf, type Watch } from "../shared/online/watch.ts";
 import { LOAN, SEATS } from "../shared/online/talk.ts";
 import type { Ask, Goods, Member, RaceView, Runner, SaleView, TableView, Tell, View } from "../shared/online/talk.ts";
 import type { Card, Ledger } from "./ledger.ts";
@@ -23,7 +25,7 @@ interface RunnerX extends Runner { offer: Offer; print: number; harm?: Harmed; s
 interface Race extends Omit<RaceView, "runners"> { runners: RunnerX[]; bet: boolean; held: boolean; closing: boolean }
 interface Sale extends Omit<SaleView, "seen" | "lot"> { lots: { car: Car; start: number; bidders: { id: string; limit: number }[] }[]; seen: Record<string, Spot[]>; no: number; selling: boolean }
 interface State { code: string; no: number; members: Member[]; table: Table | null; race: Race | null; sale: Sale | null; timers: Record<string, number> }
-interface Trace { x: number; z: number; t: number; fast: number; gate: number; gateAt: number; last: number; count: number }
+interface Trace { watch: Watch | null; gate: number; gateAt: number; last: number; count: number }
 
 /** Up to four friends. The room knows who is here and keeps the clocks; the ledger keeps the goods. */
 export class Room extends DurableObject<Env> {
@@ -121,7 +123,7 @@ export class Room extends DurableObject<Env> {
   private traceOf(id: string) { let t = this.trace.get(id); if (!t) {
     // After a broken line or a restart of the server the race goes on where it was written down.
     const c = this.r?.race, x = c?.phase === "go" ? c.runners.find((q) => q.id === id) : undefined;
-    t = { x: 0, z: 0, t: 0, fast: 0, gate: x?.gate ?? 0, gateAt: x?.gate ? Date.now() : c?.startAt ?? 0, last: 0, count: 0 }; this.trace.set(id, t); } return t; }
+    t = { watch: null, gate: x?.gate ?? 0, gateAt: x?.gate ? Date.now() : c?.startAt ?? 0, last: 0, count: 0 }; this.trace.set(id, t); } return t; }
 
   private async hear(m: Member, a: Ask): Promise<string | void> {
     const r = this.r!, t = r.table, c = r.race, s = r.sale;
@@ -166,7 +168,7 @@ export class Room extends DurableObject<Env> {
       case "give": { const x = c?.runners.find((q) => q.id === m.id); if (!c || !x || x.time || x.out || (c.phase !== "go" && c.phase !== "load")) return; x.out = "gave up"; if (c.phase === "load") await this.allLoaded(false); else await this.maybeClose(); break; }
       case "done": {
         const x = c?.runners.find((q) => q.id === m.id); if (!c || !x || c.phase !== "go" || x.time || x.out) return; x.harm = a.harm; const g = gates[c.circuit], need = g.at.length * c.laps, saw = (Date.now() - c.startAt) / 1000, time = Math.abs(a.time - saw) < 2.5 ? a.time : saw, tc = this.traceOf(m.id);
-        if (Math.max(x.gate, tc.gate) < need - 3) x.out = "left the course"; else if (time < leastLap(c.circuit) * c.laps || tc.fast > 12) x.out = "was impossibly fast"; else { x.time = Math.round(time * 1000) / 1000; x.gate = need; if (!r.timers.last || r.timers.last > Date.now() + 90_000) { this.set("last", 90_000); c.until = r.timers.last; } }
+        if (Math.max(x.gate, tc.gate) < need - 3) x.out = "left the course"; else if ((x.car && time < leastTime(x.car, c.circuit, c.laps, c.sky.wet)) || (tc.watch?.moments ?? 0) >= ENOUGH) x.out = "was faster than that car can go"; else { x.time = Math.round(time * 1000) / 1000; x.gate = need; if (!r.timers.last || r.timers.last > Date.now() + 90_000) { this.set("last", 90_000); c.until = r.timers.last; } }
         await this.maybeClose(); break;
       }
 
@@ -200,7 +202,7 @@ export class Room extends DurableObject<Env> {
     const r = this.r!, c = r.race; if (c?.phase !== "load") return; const on = c.runners.filter((x) => !x.out);
     if (!late && !on.every((x) => x.loaded)) return; for (const x of on) if (!x.loaded) x.out = "did not come";
     this.drop("load"); if (c.runners.filter((x) => !x.out).length < 2) { c.why = "Nobody came to the line."; for (const x of c.runners) x.out ||= "no race"; await this.closeRace(); return; }
-    const long = gates[c.circuit].length * c.laps; c.phase = "go"; c.startAt = Date.now() + 6500; c.until = c.startAt + Math.max(240_000, (long / 7) * 1000); this.set("last", c.until - Date.now()); for (const x of c.runners) { const t = this.traceOf(x.id); t.gate = x.gate = 0; t.gateAt = c.startAt; t.t = 0; t.fast = 0; }
+    const long = gates[c.circuit].length * c.laps; c.phase = "go"; c.startAt = Date.now() + 6500; c.until = c.startAt + Math.max(240_000, (long / 7) * 1000); this.set("last", c.until - Date.now()); for (const x of c.runners) { const t = this.traceOf(x.id); t.gate = x.gate = 0; t.gateAt = c.startAt; t.watch = null; }
   }
   private async maybeClose() { const c = this.r!.race; if (c?.phase === "go" && c.runners.every((x) => x.time || x.out)) await this.closeRace(); }
   private async closeRace() {
@@ -212,10 +214,10 @@ export class Room extends DurableObject<Env> {
   /** Positions are passed on at once and looked at on the way. */
   private moved(m: Member, data: ArrayBuffer, tr: Trace, now: number) {
     if (m.where === "garage" || data.byteLength !== SIZE) return; const q = unpack(data); if (!q) return; new DataView(data).setUint8(1, m.seat); const c = this.r!.race;
-    const far = Math.hypot(q.p[0] - tr.x, q.p[2] - tr.z), dt = (q.t - tr.t) / 1000; if (tr.t && dt > 0.05 && dt < 1.5 && far / dt > 95 && far > 12) tr.fast++; if (dt > 0 || !tr.t) { tr.x = q.p[0]; tr.z = q.p[2]; tr.t = q.t; }
     if (m.where === "race" && c?.phase === "go" && now > c.startAt) {
+      const x = c.runners.find((v) => v.id === m.id); if (x?.car && !x.time && !x.out) look((tr.watch ??= watchOf(specOf(x.car))), q, now);
       const g = gates[c.circuit], n = g.at.length, need = n * c.laps, step = g.length / n;
-      for (let k = 0; k < 9 && tr.gate + k < need; k++) { const p = g.at[(tr.gate + k) % n]; if (Math.hypot(p[0] - q.p[0], p[1] - q.p[2]) < REACH) { if ((now - tr.gateAt) / 1000 < ((k + 1) * step) / FASTEST / 1.6 - 1.2) break; tr.gate += k + 1; tr.gateAt = now; const x = c.runners.find((v) => v.id === m.id); if (x) { x.gate = tr.gate; if (tr.gate % 6 === 0) void this.save(); } break; } }
+      for (let k = 0; k < 9 && tr.gate + k < need; k++) { const p = g.at[(tr.gate + k) % n]; if (Math.hypot(p[0] - q.p[0], p[1] - q.p[2]) < REACH) { if ((now - tr.gateAt) / 1000 < ((k + 1) * step) / FASTEST / 1.6 - 1.2) break; tr.gate += k + 1; tr.gateAt = now; if (x) { x.gate = tr.gate; if (tr.gate % 6 === 0) void this.save(); } break; } }
     }
     for (const o of this.r!.members) if (o !== m && o.where === m.where && o.here) for (const ws of this.ctx.getWebSockets(o.id)) try { ws.send(data); } catch { /* closing */ }
   }

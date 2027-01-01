@@ -72,9 +72,10 @@ On Vercel's side a new player downloads about 11 MB, and one relay connection la
 
 The server keeps the money and repeats every action by the same rules, so nobody can write themselves a purse, copy a car, or send a trade twice. But each player's own computer drives their car, so somebody who changes the program could:
 
-- drive with more grip than the car has, as long as speed, route and lap time stay possible;
+- give their car a little more grip or power than it has: the server works out the best possible lap of every single car and watches push, grip, top speed and clock ten times a second in races against friends, so about a tenth more goes unnoticed, a third or more usually does not;
+- cheat more freely on the quarry circuit, where loose ground hides the difference, except that the lap time still has to be possible;
 - let a program drive or do the handwork, and always report a good result;
-- report a race against computer drivers as won, if the time is one the car could drive;
+- report a race against computer drivers as won, if the time is one this very car could drive;
 - see what the page knows but does not show, such as the other cars' exact places. Hidden faults of a friend's car are not among it: the server does not send them.
 
 Bet only with people you know. It is game money, but it may be your favourite car.
