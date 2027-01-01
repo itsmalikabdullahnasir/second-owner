@@ -2,15 +2,20 @@
 
 A new session continues from the first open line. Rules that always apply: commit after every working phase, no AI attribution in commits, free services only, never fake a feature.
 
-- [ ] 0 Check: tools, limits, assets, plan
-- [ ] 1 Prove the look and the drive
-- [ ] 2 Garage: restore, parts, paint, tune, four cars
-- [ ] 3 Money: customers, auctions, business, prices, saving
-- [ ] 4 World and races, computer drivers, damage
-- [ ] 5 Weather, night, rivals, story
-- [ ] 6 Online: rooms, visits, races, auctions, trades, bets
+- [x] 0 Check: tools, limits, assets, plan
+- [x] 1 Prove the look and the drive
+- [x] 2 Garage: restore, parts, paint, tune, four cars
+- [x] 3 Money: customers, auctions, business, prices, saving
+- [x] 4 World and races, computer drivers, damage
+- [x] 5 Weather, night, rivals, story
+- [x] 6 Online: rooms, visits, races, auctions, trades, bets
 - [ ] 7 First ten minutes
 - [ ] 8 Polish, publish, test live
+
+## Running it here
+- `npm run dev` for the pages (5180 with `--port 5180`), `npm run server` for the rooms (port 18780)
+- `npx vitest run tests/online` starts its own servers on 18801 to 18805; `SITE=https://… npx vitest run tests/online` tests the public address
+- Never use 3100, 8787, 8788, 8790 or 8798: other projects on this computer use them
 
 ## Tools
 - Blender 5.2.6 LTS, portable: `D:/tools/blender/blender-5.2.6-windows-x64/blender.exe`
