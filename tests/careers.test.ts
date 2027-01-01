@@ -18,6 +18,18 @@ describe("hundreds of lives", () => {
   }, 60000);
 });
 
+describe("the next step", () => {
+  it("always comes to an end, however badly somebody works", () => {
+    for (let k = 0; k < 120; k++) for (const care of [0.35, 0.6, 0.85, 1]) {
+      let s = newCareer(k + 1); const d = new Dice(k * 7 + 1), id = s.cars[0].id, done: string[] = [];
+      for (let day = 0; day < 6; day++) {
+        for (let n = 0; n < 40; n++) { s.money = 9000; const c = s.cars.find((x) => x.id === id)!, st = nextStep(c); if (!st) break; done.push(st); const r = apply(s, { t: "work", car: id, step: st, q: Math.min(1, care + d.between(-0.1, 0.1)) }); if (!r.ok) throw new Error(`${st}: ${r.why}`); s = r.state; if (n === 39) throw new Error(`seed ${k + 1}, care ${care}: ${done.slice(-12).join(" ")}`); }
+        expect(s.cars.find((x) => x.id === id)!.apart).toBe(false); const r = apply(s, { t: "sleep" }); if (r.ok) s = r.state;
+      }
+    }
+  });
+});
+
 describe("prices", () => {
   it("never pay for buying and selling the same car", () => {
     for (let k = 0; k < 200; k++) {

@@ -241,24 +241,28 @@ function sell(s: State, car: Car, to: string, price: number, news: News[]) {
   if (s.count.sold === 1) s.waiting.push("sold1");
 }
 
+/** From here on a step is worth doing. */
+const LEAST: Record<Step, number> = { wash: 25, strip: 50, sand: 12, weld: 8, fill: 12, prime: 8, paint: 22, polish: 38, refit: 50 };
+/** Steps that need the car in pieces. */
+const INSIDE: Step[] = ["sand", "weld", "fill", "prime", "paint"];
 /** What a step would still improve, 0 to 100. The garage shows the next sensible step with it. */
 export function todo(car: Car, step: Step): number {
   const top = (f: (k: Car["skin"]["shell"]) => number) => Math.max(...PANELS.map((p) => f(car.skin[p])));
   switch (step) {
     case "wash": return top((k) => k.dirt);
-    case "strip": return car.apart ? 0 : Math.max(top((k) => k.rust), top((k) => k.hole), top((k) => k.dent), top((k) => k.bare)) > 12 ? 100 : 0;
+    // Only when a step behind it is really due. Otherwise a car with a little bare metal is taken apart and put together for ever.
+    case "strip": return !car.apart && INSIDE.some((x) => todo(car, x) > LEAST[x]) ? 100 : 0;
     case "sand": return top((k) => k.rust);
     case "weld": return top((k) => k.hole);
     case "fill": return Math.max(top((k) => k.dent), car.dents.length ? 30 : 0);
     case "prime": return top((k) => (k.bare > 8 && k.prime < 45 ? k.bare : 0));
-    case "paint": return top((k) => (k.bare > 8 && k.prime > 0 ? k.bare : 0)) || Math.max(0, 70 - Math.min(...PANELS.filter((p) => !p.startsWith("bumper")).map((p) => car.skin[p].paint)));
+    case "paint": return top((k) => (k.bare > 8 && k.prime > 0 ? Math.min(100, k.bare + LEAST.paint) : 0)) || Math.max(0, 70 - Math.min(...PANELS.filter((p) => !p.startsWith("bumper")).map((p) => car.skin[p].paint)));
     case "polish": return top((k) => (k.bare > 25 ? 0 : 92 - k.shine));
     case "refit": return car.apart ? 100 : 0;
   }
 }
 export function nextStep(car: Car): Step | null {
-  const least: Record<Step, number> = { wash: 25, strip: 50, sand: 12, weld: 8, fill: 12, prime: 8, paint: 22, polish: 38, refit: 50 };
-  for (const st of STEPS) if (todo(car, st) > least[st]) return st;
+  for (const st of STEPS) if (todo(car, st) > LEAST[st]) return st;
   return null;
 }
 
