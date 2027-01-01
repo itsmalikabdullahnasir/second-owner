@@ -1,3 +1,4 @@
+import { unpacked } from "../scene/fetch.ts";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
@@ -27,7 +28,7 @@ export class Hall {
 
   static async load(quality: Quality): Promise<Hall> {
     const h = new Hall(), t = new THREE.TextureLoader();
-    const [file, light, work, paint, dome] = await Promise.all([new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync("/garage/hall.glb"), t.loadAsync("/garage/light.webp"), loadSky("garage"), loadSky("paintroom"), loadDome("clear")]);
+    const [file, light, work, paint, dome, sea] = await Promise.all([unpacked("/garage/hall.glb", (u) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(u)), t.loadAsync("/garage/light.webp"), loadSky("garage"), loadSky("paintroom"), loadDome("clear"), t.loadAsync("/garage/view.webp")]);
     h.env.set("work", work).set("paint", paint);
     light.colorSpace = THREE.SRGBColorSpace;
     light.flipY = false;
@@ -68,6 +69,7 @@ export class Hall {
     h.scene.backgroundIntensity = 5.5;
     h.scene.backgroundRotation.y = 2.2;
     h.addGlass();
+    h.addView(sea);
     h.addLeak();
     h.addMotes();
     h.sun.position.set(6.4, 7.8, 12.5);
@@ -81,6 +83,19 @@ export class Hall {
     h.scene.add(h.sun, h.sun.target);
     return h;
   }
+
+  /** What one sees through the gates: a photograph of our own harbour, as large as it looks from the middle of the hall. */
+  private addView(sea: THREE.Texture) {
+    sea.colorSpace = THREE.SRGBColorSpace; const d = 46, w = d * 3.2, h = d * 1.1 * ((sea.image as HTMLImageElement).height / 704);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h).rotateY(Math.PI), new THREE.MeshBasicMaterial({ map: sea, transparent: true, depthWrite: false, fog: false, color: new THREE.Color().setScalar(2.7) }));
+    m.position.set(1.5, h / 2 - 0.1, d); m.renderOrder = -1; this.scene.add(m);
+    // The yard in front of the gates is the same concrete as the quay in the photograph.
+    const yard = this.groups.get("outside"), stone = this.scene.getObjectByName("hall"); let map: THREE.Texture | null = null; stone?.traverse((o) => { const f = o instanceof THREE.Mesh ? (o.material as THREE.MeshStandardMaterial) : null; if (f?.name === "floor") map = f.map; });
+    yard?.traverse((o) => { if (o instanceof THREE.Mesh) o.material = new THREE.MeshBasicMaterial({ map, color: new THREE.Color(0xfff6ea).multiplyScalar(map ? 4.6 : 1.5) }); });
+    // The lamp one holds over the work.
+    this.torch.penumbra = 1; this.torch.angle = 0.62; this.torch.decay = 1.2; this.scene.add(this.torch, this.torch.target);
+  }
+  torch = new THREE.SpotLight(0xffe9cc, 0, 14);
 
   private addGlass() {
     const m = new THREE.MeshPhysicalMaterial({ color: 0xcfe0dc, transparent: true, opacity: 0.1, roughness: 0.05, metalness: 0, envMapIntensity: 1.5, depthWrite: false, side: THREE.DoubleSide });

@@ -67,6 +67,7 @@ export class Garage {
   grab: ((e: "down" | "move" | "up", x: number, y: number) => boolean) | null = null;
   shaking = 0;
   private shift = 0;
+  private lit = 0;
   private time = 0;
 
   constructor(stage: Stage) { this.stage = stage; this.listen(); }
@@ -230,8 +231,10 @@ export class Garage {
     if (this.shaking) { const q = this.shaking * 0.006; c.position.x += Math.sin(this.time * 61) * q; c.position.y += Math.sin(this.time * 73) * q; }
     c.lookAt(this.look); c.updateMatrixWorld();
     for (const s of this.cars.values()) this.place(s, dt);
+    this.lit += ((this.orbit ? 1 : 0) - this.lit) * Math.min(1, dt * 3); const torch = this.hall.torch;
+    torch.intensity = 11 * this.lit; if (this.orbit) { torch.position.copy(this.eye).add(T.set(0, 1.3, 0)); torch.target.position.copy(this.orbit.at); }
     this.hall.update(dt);
-    const g = this.stage.grade.uniforms; g.exposure.value = 1.5; g.warm.value = this.painting ? 0.42 : 0.55; g.speed.value = 0; g.fade.value += (1 - g.fade.value) * Math.min(1, dt * 6);
+    const g = this.stage.grade.uniforms; g.exposure.value = 1.5 + 0.22 * this.lit; g.warm.value = this.painting ? 0.42 : 0.55; g.speed.value = 0; g.fade.value += (1 - g.fade.value) * Math.min(1, dt * 6);
     this.stage.render(this.hall.scene, c);
     this.tag();
   }
@@ -273,3 +276,4 @@ export class Garage {
   hideTags() { this.tagsOn = false; for (const t of this.tags.values()) t.classList.add("off"); }
 }
 const V = new THREE.Vector3(), P = new THREE.Vector3(), Q = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+const T = new THREE.Vector3();
