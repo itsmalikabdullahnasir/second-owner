@@ -76,7 +76,7 @@ export class Trip {
       const body = job!.body, c = rivalCar({ name: `owner ${job!.id}`, body, tune: 0, colour: ["#1f4a3a", "#e6dcc2", "#2f5d8a", "#a3271f"][job!.to % 4] }, "D", day), look = lookFor(c); if (job!.kind === "tow") { look.spec = { ...look.spec!, mass: look.spec!.mass + 420, coat: undefined } as typeof look.spec; }
       me = await t.drive.add(look, ...spawn, true); t.ears = new Ears(t.drive); t.ears.voice(me, planOf(c));
     }
-    mark("mine"); t.damage = new Damage(me.sim, o.store.settings.light); t.damage.onBreak = (x) => { if (x === "glass") { sound.play("glass"); for (const g of ["glass", "glassFront"]) { const m = me.model.materials[g] as THREE.MeshPhysicalMaterial; m.roughness = 0.55; m.opacity = 0.75; m.color.set(0xaab4b4); } } else { me.lampsLeft = Math.max(0.25, me.lampsLeft - 0.4); sound.play("glass", 0.6); } };
+    mark("mine"); t.damage = new Damage(me.sim, o.store.settings.light); t.damage.onBreak = (x) => { if (x === "glass") { sound.play("glass"); const m = me.model.materials.glassFront as THREE.MeshPhysicalMaterial; m.roughness = 0.4; m.opacity = Math.max(m.opacity, 0.46); m.color.set(0x7d8787); } else { me.lampsLeft = Math.max(0.25, me.lampsLeft - 0.4); sound.play("glass", 0.6); } };
     if (t.car && t.car.parts.lamps.c < 15) me.lampsLeft = 0.35;
     t.drive.onHit.push((x) => t.hit(x));
     t.hud = new Hud(t.land, t.drive, o.store.settings, { pause: () => t.pause(), camera: () => t.nextCamera(), reset: () => t.reset(), map: () => t.map() }); document.querySelector("#ui")!.append(t.hud.root);
