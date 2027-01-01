@@ -12,9 +12,12 @@ A new session continues from the first open line. Rules that always apply: commi
 - [x] 7 First ten minutes
 - [x] 8 Polish, publish, test live
 - [x] 9 A town worth looking at, lighter races, a server that knows every car, a robot that plays the story
+- [x] 10 Three more cars, stars, skill chains, talents, ramps, turning back time, people in the streets, lighter steps for slow processors, a second look at cheaters
 
 ## Known to be weak
-- The island has little life besides traffic and rivals: nobody walks the streets
+- The people in the streets walk, talk and jump aside, and that is all they do. They have no faces
+- The star limits of the drift bends were worked out from length and angle; nobody has slid through them for three stars yet
+- The lighter steps for slow processors are tested with a made-up clock and a slowed browser, not on a laptop in a silent battery plan
 - Real phones and real gamepads were never in the test, only their signals in a browser
 - No person has played the story through. A robot has (`art/tools/story.mjs`, 1 January 2027): 27 game days, all five pages, the last race, about 6 hours of playing time, no errors. It presses most buttons, but some shopping it does by calling the game directly, and it skips nothing and enjoys nothing
 

@@ -21,8 +21,11 @@ Free, no sign-up, no adverts, nothing to buy. All money is game money.
 | Handbrake | Space | A |
 | Gears (if not automatic) | E Q | shoulder buttons |
 | Camera, back on the road | C, R | Y, Back |
+| Turn back time (hold) | Z or Backspace | B |
 | Lights, horn, map | L, H, M | up, X, – |
 | Pause | Esc | Start |
+
+**On the open road** slide, jump, drive close past others and go flat out: different tricks in a row multiply, and the points buy talents. Speed cameras, drift bends, ramps and fast stretches give up to three stars each. Twenty stars open the shed with the fastest car on the island.
 
 All keys can be changed. On a phone the garage, shop and trading work fully by touch; driving works too, best held sideways.
 
@@ -72,7 +75,7 @@ On Vercel's side a new player downloads about 11 MB, and one relay connection la
 
 The server keeps the money and repeats every action by the same rules, so nobody can write themselves a purse, copy a car, or send a trade twice. But each player's own computer drives their car, so somebody who changes the program could:
 
-- give their car a little more grip or power than it has: the server works out the best possible lap of every single car and watches push, grip, top speed and clock ten times a second in races against friends, so about a tenth more goes unnoticed, a third or more usually does not;
+- give their car a little more grip or power than it has: the server works out the best possible lap of every single car and watches push, grip, top speed and clock ten times a second in races against friends, and adds up over the whole race how hard the car pulled. In the tests a fifth more power is caught in every car that is slow enough for power to matter, over two laps. About a tenth more, or a fifth more grip, still goes unnoticed. In the fastest cars extra power is hard to see, but there the tyres are the limit and it brings little;
 - cheat more freely on the quarry circuit, where loose ground hides the difference, except that the lap time still has to be possible;
 - let a program drive or do the handwork, and always report a good result;
 - report a race against computer drivers as won, if the time is one this very car could drive;
@@ -87,8 +90,8 @@ Bet only with people you know. It is game money, but it may be your favourite ca
 | Download until the first screen | 5 MB | 4.85 MB |
 | Download until the first drive | 25 MB | 11.0 MB |
 | Frame rate, 1080p, strong laptop (RTX) on mains | 60 | 144 in the garage |
-| Frame rate, 1080p, built-in Iris Xe chip, on mains, automatic quality | 60 | 61 in the garage, 86 in a race with five cars (the version before the new town: 73 at the same hour); 56 to 59 after the laptop had worked hard for hours and was hot |
-| The same with the processor slowed to a quarter | – | 56 in a race (before: 51 to 52) |
-| On battery in a "Silent" power plan, before the races were made lighter | – | 40 in the garage, 26 in a race; not measured again since |
+| Frame rate, 1080p, built-in Iris Xe chip, on mains, automatic quality | 60 | 61 in the garage, 86 in a race with five cars (the version before the new town: 73 at the same hour); 56 to 59 after the laptop had worked hard for hours and was hot. With people in the streets: 64 in a race |
+| The same with the processor slowed to a quarter | – | 56 in a race (before: 51 to 52). With people in the streets: 52, before the last savings |
+| On battery in a "Silent" power plan, before the races were made lighter | – | 40 in the garage, 26 in a race; not measured again since, because the laptop was on mains |
 
 Automatic quality makes the 3D picture smaller until it runs well enough. Real phones were not tested, only phone sizes and touch in a desktop browser.
