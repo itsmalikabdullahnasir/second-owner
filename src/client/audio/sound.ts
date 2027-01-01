@@ -62,15 +62,17 @@ export class EngineSound {
 /** A sound that goes on while something is being done. Quiet at first, so that it never clicks. */
 interface Loop { gain: GainNode; tune: (v: number) => void }
 
-let noises: { white: AudioBuffer; grit: AudioBuffer } | null = null;
+let noises: { white: AudioBuffer; grit: AudioBuffer; stones: AudioBuffer } | null = null;
 function noiseOf(c: Any) {
   if (noises) return noises;
-  const white = c.createBuffer(1, c.sampleRate * 2.5, c.sampleRate), grit = c.createBuffer(1, c.sampleRate * 2.5, c.sampleRate), a = white.getChannelData(0), b = grit.getChannelData(0);
-  let e = 0;
-  for (let k = 0; k < a.length; k++) { a[k] = Math.random() * 2 - 1; if (Math.random() < 0.006) e = Math.random(); e *= 0.985; b[k] = (Math.random() * 2 - 1) * e; }
+  const white = c.createBuffer(1, c.sampleRate * 2.5, c.sampleRate), grit = c.createBuffer(1, c.sampleRate * 2.5, c.sampleRate), stones = c.createBuffer(1, c.sampleRate * 2.5, c.sampleRate), a = white.getChannelData(0), b = grit.getChannelData(0), s = stones.getChannelData(0);
+  let e = 0, now = 0.5, to = 0.5;
+  for (let k = 0; k < a.length; k++) { a[k] = Math.random() * 2 - 1; if (Math.random() < 0.006) e = Math.random(); e *= 0.985; b[k] = (Math.random() * 2 - 1) * e;
+    // Stones under a tyre: many and soft, one flowing into the next. Single sharp ones sound like a broken loudspeaker.
+    if (Math.random() < 90 / c.sampleRate) to = 0.25 + 0.75 * Math.random(); now += (to - now) * (180 / c.sampleRate); s[k] = (Math.random() * 2 - 1) * now; }
   // The end flows into the beginning, so the loop has no seam.
-  const f = 2000; for (const d of [a, b]) for (let k = 0; k < f; k++) { const t = k / f; d[d.length - f + k] = d[d.length - f + k] * Math.sqrt(1 - t) + d[k] * Math.sqrt(t); }
-  return (noises = { white, grit });
+  const f = 2000; for (const d of [a, b, s]) for (let k = 0; k < f; k++) { const t = k / f; d[d.length - f + k] = d[d.length - f + k] * Math.sqrt(1 - t) + d[k] * Math.sqrt(t); }
+  return (noises = { white, grit, stones });
 }
 
 export class Sound {
@@ -151,7 +153,7 @@ export class Sound {
   private build(name: string): Loop {
     const c = this.ctx!, n = noiseOf(c), gain = c.createGain();
     gain.gain.value = 0;
-    const world = /^(tyre|roll|gravel|wind|rain|scrape|sea|leak)/.test(name);
+    const world = /^(tyre|roll|gravel|grass|beach|wind|rain|scrape|sea|leak)/.test(name);
     gain.connect(this.groups[world ? "world" : "tools"]);
     const mix = (v: number, to: AudioNode = gain) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; };
     const osc = (type: OscillatorType, f: number, to: AudioNode | AudioParam) => { const o = c.createOscillator(); o.type = type; o.frequency.value = f; if (to instanceof AudioParam) o.connect(to); else o.connect(to); o.start(); return o; };
@@ -168,10 +170,13 @@ export class Sound {
       case "ratchet": { const g = mix(0), lfo = osc("square", 17, g.gain); void lfo; this.source(n.white, this.filter("bandpass", 3300, 3, g)); break; }
       case "tyre": { const g = mix(0.42), f1 = this.filter("bandpass", 760, 9, g), f2 = this.filter("bandpass", 1130, 11, g), f3 = this.filter("bandpass", 1720, 7, mix(0.18)); this.source(n.white, f1); this.source(n.white, f2); this.source(n.white, f3); const o = mix(0.05), a = osc("sawtooth", 640, this.filter("bandpass", 900, 2, o)); tune = (t) => { const k = 0.82 + 0.42 * t; f1.frequency.setTargetAtTime(760 * k, at(), 0.05); f2.frequency.setTargetAtTime(1130 * k, at(), 0.05); a.frequency.setTargetAtTime(610 * k, at(), 0.03); }; break; }
       case "roll": { const f = this.filter("lowpass", 420, 0.5, mix(0.6)); this.source(n.white, f); tune = (t) => f.frequency.setTargetAtTime(180 + 900 * t, at(), 0.1); break; }
-      case "gravel": { this.source(n.grit, this.filter("bandpass", 1500, 0.5, mix(2.6))); this.source(n.white, this.filter("lowpass", 700, 0.6, mix(0.3))); break; }
+      // Away from the tar every ground has a voice of its own: a low rumble first, and a little of what lies there on top.
+      case "gravel": { const f = this.filter("lowpass", 300, 0.5, mix(0.75)), g = this.filter("bandpass", 1100, 0.5, mix(0.42)); this.source(n.white, f); this.source(n.stones, g); tune = (t) => { f.frequency.setTargetAtTime(160 + 420 * t, at(), 0.12); g.frequency.setTargetAtTime(800 + 900 * t, at(), 0.12); }; break; }
+      case "grass": { const f = this.filter("lowpass", 240, 0.5, mix(0.95)), g = this.filter("bandpass", 1500, 0.4, mix(0.07)); this.source(n.white, f); this.source(n.white, g); tune = (t) => { f.frequency.setTargetAtTime(130 + 330 * t, at(), 0.12); g.frequency.setTargetAtTime(1100 + 1100 * t, at(), 0.12); }; break; }
+      case "beach": { const f = this.filter("lowpass", 420, 0.4, mix(0.7)), g = this.filter("bandpass", 2300, 0.4, mix(0.06)); this.source(n.white, f); this.source(n.stones, g); tune = (t) => f.frequency.setTargetAtTime(220 + 420 * t, at(), 0.12); break; }
       case "wind": { const f = this.filter("bandpass", 500, 0.5, mix(0.55)); this.source(n.white, f); tune = (t) => f.frequency.setTargetAtTime(260 + 900 * t, at(), 0.15); break; }
       case "rain": this.source(n.white, this.filter("highpass", 2400, 0.3, mix(0.20))); this.source(n.grit, this.filter("bandpass", 3600, 0.6, mix(1.1))); this.source(n.white, this.filter("lowpass", 600, 0.4, mix(0.14))); break;
-      case "scrape": this.source(n.white, this.filter("bandpass", 2500, 2.2, mix(0.8))); this.source(n.grit, this.filter("bandpass", 1100, 1.2, mix(2))); break;
+      case "scrape": this.source(n.white, this.filter("bandpass", 2500, 2.2, mix(0.8))); this.source(n.stones, this.filter("bandpass", 1100, 1.2, mix(0.5))); break;
       case "sea": { const g = mix(0.0), deep = c.createGain(); deep.gain.value = 0.10; deep.connect(g.gain); const lfo = osc("sine", 0.11, deep); void lfo; g.gain.value = 0.16; this.source(n.white, this.filter("lowpass", 520, 0.3, g)); break; }
     }
     return { gain, tune };
