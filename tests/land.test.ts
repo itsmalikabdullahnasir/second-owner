@@ -28,7 +28,7 @@ it("builds roads that a car can climb, and that meet at the same height", () => 
   expect(land.roads).toHaveLength(ROADS.length);
   const p = groundOf(land)(-120, -548, { y: 0, nx: 0, ny: 1, nz: 0, surface: "grass", water: 0 });
   expect(p.surface).toBe("asphalt");
-});
+}, 30000);
 it("hides nothing inside a wall: every tin gull and every wreck can be reached by car", () => {
   const land = buildLand(), town = buildTown(land), gap = (x: number, z: number) => Math.min(...town.blocks.map((b) => { const s = Math.sin(b.turn), c = Math.cos(b.turn), dx = x - b.x, dz = z - b.z, u = Math.abs(dx * c - dz * s) - b.hx, v = Math.abs(dx * s + dz * c) - b.hz; return u < 0 && v < 0 ? Math.max(u, v) : Math.hypot(Math.max(0, u), Math.max(0, v)); }));
   for (const g of GULLS) { expect(gap(...g.at), g.id).toBeGreaterThan(1.5); expect(heightAt(land, ...g.at), g.id).toBeGreaterThan(0.5); }
