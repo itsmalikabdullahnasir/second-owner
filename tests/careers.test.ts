@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HABITS, live, wealth } from "./bots.ts";
-import { gradeOf, specOf, worth, type Car } from "../src/shared/game/cars.ts";
-import { apply, newCareer, nextStep, overhaulPrice, type Action } from "../src/shared/game/career.ts";
+import { blockers, gradeOf, specOf, worth, type Car } from "../src/shared/game/cars.ts";
+import { apply, newCareer, nextStep, overhaulPrice, type Action, type State } from "../src/shared/game/career.ts";
 import { EVENTS, fieldOf, LIMIT } from "../src/shared/game/events.ts";
 import { rivalCar } from "../src/shared/game/field.ts";
 import { Dice } from "../src/shared/game/random.ts";
@@ -21,6 +21,14 @@ describe("hundreds of lives", () => {
 });
 
 describe("the next step", () => {
+  it("lets a new player drive at once, and pay for all the fast work", () => {
+    for (let k = 0; k < 60; k++) {
+      const go = (s: State, a: Action) => { const r = apply(s, a); if (!r.ok) throw new Error(r.why); return r.state; }; let s = newCareer(k + 1);
+      s = go(s, { t: "fit", car: "c0", uid: s.shelf[0].uid }); expect(blockers(s.cars[0]), "only the battery was flat").toEqual([]); s = go(s, { t: "start", car: "c0" }); expect(s.cars[0].alive).toBe(true);
+      for (let n = 0; n < 16; n++) { const st = nextStep(s.cars[0]); if (!st) break; s = go(s, { t: "work", car: "c0", step: st, q: 0.9 }); }
+      expect(nextStep(s.cars[0])).toBeNull(); expect(s.cars[0].apart).toBe(false); expect(s.money).toBeGreaterThan(50);
+    }
+  });
   it("always comes to an end, however badly somebody works", () => {
     for (let k = 0; k < 120; k++) for (const care of [0.35, 0.6, 0.85, 1]) {
       let s = newCareer(k + 1); const d = new Dice(k * 7 + 1), id = s.cars[0].id, done: string[] = [];
