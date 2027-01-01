@@ -6,10 +6,10 @@ import { Garage } from "../garage/garage.ts";
 import { ignite, Work } from "../garage/work.ts";
 import { BAYS } from "../garage/hall.ts";
 import { Store, type Settings } from "./store.ts";
-import { carBook, dayOf, shopSheet } from "../ui/book.ts";
+import { carBook, dayOf, logPages, shopSheet } from "../ui/book.ts";
 import { auctionSheet, jobSheet, peopleSheet, raceSheet, uncleSheet } from "../ui/trade.ts";
 import { settingsSheet } from "../ui/settings.ts";
-import { $, closeAll, h, note, padMenus, pounds, sheetOpen, stamp } from "../ui/dom.ts";
+import { $, closeAll, sheet, h, note, padMenus, pounds, sheetOpen, stamp } from "../ui/dom.ts";
 import { icon } from "../ui/icons.ts";
 import { ceiling, COST, has, HIDEOUTS, nextStep, STEP_NAMES, STEPS, todo, type News, type Step } from "../../shared/game/career.ts";
 import { blockers, nameOf, runs, type Coat } from "../../shared/game/cars.ts";
@@ -19,8 +19,12 @@ import { part } from "../../shared/parts.ts";
 import { setCoat } from "../paint.ts";
 import { drawDecals } from "../garage/skin.ts";
 import type { Trip } from "./road.ts";
+import { Line } from "../net/line.ts";
+import { Post } from "../net/post.ts";
+import type { Letters } from "../ui/friends.ts";
+import type { Car } from "../../shared/game/cars.ts";
 
-const store = new Store(), ui = $("#ui"), bar = $("#bar"), what = $("#what");
+const store = new Store(), post = new Post(store), line = new Line(post), ui = $("#ui"), bar = $("#bar"), what = $("#what");
 const load = (v: number, text: string) => { bar.style.width = `${v * 100}%`; what.textContent = text; };
 document.documentElement.dataset.calm = store.settings.calm ? "1" : "0";
 
@@ -61,7 +65,7 @@ async function begin() {
     if (++frames === 3) { $("#view").classList.add("on"); $("#load").remove(); document.title = "Second Owner"; Object.assign(window, { ready: performance.now() }); }
   };
   requestAnimationFrame(loop);
-  Object.assign(window, { game: { store, garage, stage, sound, pace, get trip() { return trip; }, get work() { return work; }, get where() { return where; } } });
+  Object.assign(window, { game: { store, post, line, garage, stage, sound, pace, get trip() { return trip; }, get work() { return work; }, get where() { return where; } } });
   title();
 }
 
@@ -80,27 +84,47 @@ function title() {
 // ---- the garage ----
 let top: HTMLElement | null = null, drawer: HTMLElement | null = null, goal: HTMLElement | null = null;
 function enter() {
-  where = "garage"; garage.tagsOn = true; garage.home(); frameUi(); sound.inside(0.22); talks(); void online?.();
+  where = "garage"; garage.tagsOn = true; garage.home(); frameUi(); sound.inside(0.22); if (new URLSearchParams(location.search).get("room") || Line.last()) void letters(); else talks();
   // The island is built in the background as soon as somebody is at home.
   setTimeout(() => void import("./road.ts").then((m) => m.prepare(stage)).catch(() => undefined), 2500);
 }
-let online: (() => void) | null = null;
-/** Other parts of the game put their pages in here. */
-export const hooks = { letters: null as null | (() => void) };
+
+// ---- friends ----
+let mail: Letters | null = null, visiting = "", starting = 0;
+/** The sheet for friends is fetched when somebody wants to write a letter. */
+async function letters() {
+  if (!mail) {
+    const { Letters } = await import("../ui/friends.ts"); mail ??= new Letters(store, post, line, { visit: (who) => line.say({ t: "card", who }), drive: (car) => void out({ kind: "free", car }) });
+    mail.onnews = (t, open) => { if (where === "road") trip?.hud.call(t, open ? "Go home to answer" : "", 3); else if (open && where === "garage" && !sheetOpen()) { stepHome(); void letters(); } else if (!open || !mail?.sheet) note(t); };
+    mail.onstart = (no) => { starting = no; go(); };
+    line.on((m) => { if (m.t === "card") void visit(m.name, m.cars, m.tools); if (m.t === "view" || m.t === "full") drawer?.querySelector("[data-tool=friends]")?.classList.toggle("now", !!line.view); });
+  }
+  closeAll(); mail.open();
+}
+/** The room has begun a race: leave everything and go. */
+function go() {
+  if (!starting) return; const c = line.view?.race, me = c?.runners.find((x) => x.id === line.view!.me); if (!c || c.no !== starting || !me || me.time || me.out || (c.phase !== "load" && c.phase !== "go")) { starting = 0; return; }
+  const plan = { kind: "room" as const, no: starting }; if (where === "garage" && !carrying) { starting = 0; stepHome(); void out(plan); } else if (where === "road" && trip?.plan.kind === "free") { starting = 0; trip.jump(plan); } else if (where !== "road" || trip?.plan.kind !== "room") { if (where === "work" && work) note("The race begins. Put the tool down.", "bad"); setTimeout(go, 1200); }
+}
+async function visit(name: string, cars: Car[], tools: string[]) {
+  if (where !== "garage") return; hushTalk(); visiting = name; near = false; garage.tagsOn = false; garage.active = cars[0]?.id ?? ""; stage.grade.uniforms.fade.value = 0.02; sound.play("door"); garage.home(); frameUi(); await garage.sync({ ...store.state, cars, tools }); frameUi(); note(cars.length ? `${name}'s garage. Look, but do not touch.` : `${name}'s garage is empty.`, "hand", 6000);
+}
+function stepHome() { if (!visiting) return; visiting = ""; garage.tagsOn = true; garage.active = ""; stage.grade.uniforms.fade.value = 0.02; garage.home(); void garage.sync(store.state).then(frameUi); frameUi(); }
 
 function frameUi() {
   top?.remove(); drawer?.remove(); goal?.remove(); top = drawer = goal = null;
   if (where !== "garage") return;
   const s = store.state, w = weatherAt(s.day, s.hour), car = store.car(garage.active);
   top = h("div", { class: "top" }, h("div", { class: "docket" }, dayOf(s.day), h("br"), `${String(s.hour).padStart(2, "0")}:00 · ${w.words}`), h("div", { class: "docket", id: "purse" }, "Purse", h("b", null, pounds(s.money))), h("span", { class: "grow" }), h("button", { class: "icon", "aria-label": "Radio", title: "Radio", onclick: () => { store.keep({ radio: !store.settings.radio }); set("radio"); note(store.settings.radio ? "Radio on." : "Radio off."); } }, icon("radio")), h("button", { class: "icon", "aria-label": "Settings", title: "Settings", onclick: () => settings() }, icon("gear")));
-  const b = (id: string, name: string, go: () => void, o: { on?: boolean; done?: boolean; n?: number; off?: boolean } = {}) => h("button", { class: `tool ${o.on ? "now" : ""} ${o.done ? "done" : ""}`, onclick: go, disabled: o.off }, icon(id), name, o.n ? h("span", { class: "new" }, String(o.n)) : null);
+  const b = (id: string, name: string, go: () => void, o: { on?: boolean; done?: boolean; n?: number; off?: boolean } = {}) => h("button", { "data-tool": id, class: `tool ${o.on ? "now" : ""} ${o.done ? "done" : ""}`, onclick: go, disabled: o.off }, icon(id), name, o.n ? h("span", { class: "new" }, String(o.n)) : null);
   if (near && car) {
     const nx = nextStep(car);
     drawer = h("nav", { class: "drawer", "aria-label": "Tools" }, b("back", "Step back", () => stepBack()), STEPS.map((x) => { const left = todo(car, x), off = left < 3 || (["sand", "weld", "fill", "prime", "paint"].includes(x) && !car.apart && x !== nx); return b(x, STEP_NAMES[x], () => startWork(x), { on: x === nx, off: off && x !== nx && !(x === "paint" && car.apart) }); }), b("key", car.alive ? "Start it" : "The key", () => void turnKey(), { on: !nx && !car.alive, off: car.apart }), b("book", "Log book", () => book("work")));
   } else {
     const busy = s.people.length;
-    drawer = h("nav", { class: "drawer", "aria-label": "Garage" }, b("hammer", "Work", () => { if (car) approach(); else note("No car. The auction house and the yard have some."); }, { on: !!car && !!nextStep(car) }), b("book", "Log book", () => book("work"), { off: !car }), b("phone", "Customers", () => people(), { n: busy }), b("flag", "Races", () => races()), b("road", "Drive out", () => freeDrive()), b("truck", "Jobs", () => jobs()), b("shop", "Auction", () => auctions()), b("gear", "Business", () => shopSheet(store)), b("friends", "Letters", () => (hooks.letters ? hooks.letters() : note("The post has not come yet."))), b("bed", "Sleep", () => sleep()));
+    drawer = h("nav", { class: "drawer", "aria-label": "Garage" }, b("hammer", "Work", () => { if (car) approach(); else note("No car. The auction house and the yard have some."); }, { on: !!car && !!nextStep(car) }), b("book", "Log book", () => book("work"), { off: !car }), b("phone", "Customers", () => people(), { n: busy }), b("flag", "Races", () => races()), b("road", "Drive out", () => freeDrive()), b("truck", "Jobs", () => jobs()), b("shop", "Auction", () => auctions()), b("gear", "Business", () => shopSheet(store)), b("friends", "Letters", () => void letters(), { on: !!line.view }), b("bed", "Sleep", () => sleep()));
   }
+  if (visiting) { drawer = h("nav", { class: "drawer", "aria-label": "A friend's garage" }, b("back", "Go home", () => { stepHome(); void letters(); }), garage.state.cars.map((c) => b("book", nameOf(c), () => { sound.play("paper"); void garage.choose(c.id); garage.around(4.4, 0.8, 1.5); sheet(nameOf(c), (x) => { x.append(logPages(c)); }); }))); drawer.querySelectorAll<HTMLElement>(".tool").forEach((x) => { x.style.width = "auto"; x.style.paddingInline = "14px"; }); ui.append(top, drawer); return; }
   const g = aim();
   if (g) { goal = h("div", { class: "goal" }, h("p", null, g[0]), h("small", null, g[1]), g[2] && h("button", { class: "enamel small", style: "margin-top:9px", onclick: g[2][1] }, g[2][0])); ui.append(goal); }
   ui.append(top, drawer);
@@ -124,7 +148,7 @@ let near = false;
 function approach() { near = true; garage.around(3.5, 0.85, 1.4); garage.tagsOn = false; frameUi(); }
 function stepBack() { near = false; garage.tagsOn = true; garage.home(); frameUi(); }
 function tap(x: number, y: number) {
-  if (where !== "garage") return;
+  if (where !== "garage" || visiting) return;
   for (const s of garage.cars.values()) if (garage.hit(x, y, [s.model.root])) { if (s.id !== garage.active) { void garage.choose(s.id).then(frameUi); return; } if (!near) approach(); return; }
   if (near) return;
   // A step across the floor.
@@ -163,7 +187,7 @@ const auctions = () => { sound.play("paper"); garage.walkTo([4.2, 1.65, -3.4], [
 const jobs = () => { sound.play("paper"); jobSheet(store, (id) => void out({ kind: "job", id })); };
 const uncle = () => { sound.play("paper"); uncleSheet(store, (e) => { if (e === "finish") void out({ kind: "finale" }); else if (act({ t: "choose", end: e })) { frameUi(); talks(); } }); };
 const settings = () => { settingsSheet(store, set); };
-const freeDrive = () => { const c = store.car(garage.active); if (!c || !runs(c) || c.apart) { note(c ? "This car does not drive yet." : "You have no car.", "bad"); return; } void out({ kind: "free", car: c.id }); };
+const freeDrive = () => { const c = store.car(garage.active); if (!c || !runs(c) || c.apart) { note(c ? "This car does not drive yet." : "You have no car.", "bad"); return; } if (line.view) void post.sync().then(() => line.say({ t: "out", car: c.id })).catch(() => undefined); void out({ kind: "free", car: c.id }); };
 const sleep = () => { garage.walkTo([9.4, 1.6, -1.6], [11.3, 0.7, -1.9]); stage.grade.uniforms.fade.value = 0.02; if (act({ t: "sleep" })) { near = false; garage.tagsOn = true; setTimeout(() => { garage.home(); note(`${dayOf(store.state.day)}. ${weatherAt(store.state.day, 8).words}.`); frameUi(); talks(); }, 700); } };
 
 async function startWork(x: Step, paint?: { colour: string; finish: Coat["finish"] }) {
@@ -200,9 +224,9 @@ async function out(plan: import("./road.ts").Plan | undefined) {
     const { Trip } = await import("./road.ts");
     while (plan) {
       say("Opening the gate"); ui.append(wait); where = "work"; stage.grade.uniforms.fade.value = 0.15;
-      const now = await Trip.start(plan, { stage, store, say }); now.onchange = set; trip = now; wait.remove(); where = "road"; near = false; garage.tagsOn = false;
+      const now = await Trip.start(plan, { stage, store, line, say }); now.onchange = set; trip = now; wait.remove(); where = "road"; near = false; garage.tagsOn = false;
       const done = await now.finished(); where = "work"; now.dispose(); trip = null; plan = done.next;
-      if (!plan) { await back(); tell(done.news); talks(); } else tell(done.news);
+      if (!plan) { const was = now.plan.kind; await back(); tell(done.news); if (line.view && (was === "room" || was === "free")) void letters(); else talks(); go(); } else tell(done.news);
     }
   } catch (e) {
     wait.remove(); await back(); const why = (e as Error).message;
@@ -215,7 +239,7 @@ let talking = false, talkBox: HTMLElement | null = null;
 /** Whoever walks away in the middle of a talk hears it again later. */
 function hushTalk() { talkBox?.remove(); talkBox = null; talking = false; }
 function talks() {
-  if (talking || where !== "garage") return;
+  if (talking || visiting || where !== "garage") return;
   const id = store.state.waiting[0]; if (!id) return;
   const t = TALKS[id]; if (!t) { store.do({ t: "heard", id }); return; }
   talking = true; let k = 0; const p = h("p", null, t.text[0]), next = () => { sound.play("paper"); if (++k < t.text.length) { p.textContent = t.text[k]; if (k === t.text.length - 1) b.textContent = "All right"; } else end(); };
@@ -233,11 +257,11 @@ function set(k: keyof Settings) {
 }
 
 store.on((s, a) => {
-  if (where === "garage" || where === "work") { void garage.sync(s); }
+  if (!visiting && (where === "garage" || where === "work")) { void garage.sync(s); }
   const purse = $("#purse b"); if (purse && purse.textContent !== pounds(s.money)) { frameUi(); $("#purse")?.classList.add("live"); } else if (a && where === "garage") frameUi();
   if (store.broken) note("This browser does not let the game save. Your progress ends with this page.", "bad", 9000);
 });
-document.addEventListener("sheets", () => { if (!sheetOpen() && where === "garage" && garage) { if (!near) garage.home(); frameUi(); talks(); } });
+document.addEventListener("sheets", () => { if (!sheetOpen() && where === "garage" && garage) { if (!near) garage.home(); frameUi(); if (!visiting) talks(); } });
 addEventListener("error", (e) => { if (/WebGL|context/i.test(e.message)) note("The picture had to restart. Load the page again if it stays dark.", "bad"); });
 void HIDEOUTS; void part; void eventOf; void (null as Rival | null); void runs;
 begin().catch((e) => { console.error(e); what.textContent = "Something did not load. Check the connection and load the page again."; });

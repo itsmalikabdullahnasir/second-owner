@@ -101,6 +101,9 @@ tr.me td { font-weight: 700; background: #a3271f18; }
 .icon { width: 46px; height: 46px; background: var(--paper); display: grid; place-items: center; box-shadow: 0 3px 9px #0006; } .icon svg { width: 26px; height: 26px; fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; } .icon:hover { background: #fffaea; }
 .bubble { max-width: 80%; padding: 8px 13px; background: #f7f0df; font: 24px/1.15 var(--hand); width: fit-content; } .bubble.me { margin-left: auto; background: var(--shade); }
 
+/* Notes never lie on top of what one is reading. */
+body:has(.veil) #notes { top: auto; bottom: max(14px, env(safe-area-inset-bottom)); }
+
 @keyframes fade { from { opacity: 0; } } @keyframes slide { from { transform: translateY(26px) rotate(.5deg); opacity: 0; } } @keyframes side { from { transform: translateX(40px); opacity: 0; } } @keyframes drop { from { transform: rotate(-12deg) scale(1.7); opacity: 0; } } @keyframes tick { 40% { color: var(--red); } }
 [data-calm="1"] * { animation: none !important; transition: none !important; }
 @media (max-width: 700px) {
