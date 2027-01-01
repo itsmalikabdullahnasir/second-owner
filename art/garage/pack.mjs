@@ -8,9 +8,9 @@ for (const m of root.listMaterials()) {
   m.setMetallicRoughnessTexture(null).setNormalTexture(null).setOcclusionTexture(null); m.setExtras({ own, emit: x.emit ?? 0 }); if (own) m.setEmissiveFactor([0, 0, 0]);
   if (own && x.tex) {
     // The pictures of the hall come from our own cache: the exporter does not know our tint.
-    let t = seen.get(x.tex); if (!t) { const size = /floor|brick|grey/.test(x.tex) ? 1024 : 512; const img = await sharp(`art/cache/tex/${x.tex}/Diffuse.jpg`).resize(size, size).webp({ quality: 78 }).toBuffer(); t = doc.createTexture(x.tex).setImage(img).setMimeType("image/webp"); seen.set(x.tex, t); }
+    let t = seen.get(x.tex); if (!t) { const size = /floor|brick|grey/.test(x.tex) ? 1024 : 512; const img = await sharp(`art/cache/tex/${x.tex}/Diffuse.jpg`).resize(size, size).webp({ quality: size > 512 ? 56 : 66 }).toBuffer(); t = doc.createTexture(x.tex).setImage(img).setMimeType("image/webp"); seen.set(x.tex, t); }
     m.setBaseColorTexture(t);
-  } else if (!own && m.getBaseColorTexture()) { const t = m.getBaseColorTexture(); if (!seen.has(t)) { const big = /covered|chest|stove|desk|cart|compressor|sofa|shelves/.test(m.getName()); t.setImage(await sharp(Buffer.from(t.getImage())).resize(big ? 384 : 256, big ? 384 : 256).webp({ quality: 74 }).toBuffer()).setMimeType("image/webp"); seen.set(t, t); } }
+  } else if (!own && m.getBaseColorTexture()) { const t = m.getBaseColorTexture(); if (!seen.has(t)) { const big = /covered|chest|stove|desk|cart|compressor|sofa|shelves/.test(m.getName()); t.setImage(await sharp(Buffer.from(t.getImage())).resize(big ? 384 : 256, big ? 384 : 256).webp({ quality: 64 }).toBuffer()).setMimeType("image/webp"); seen.set(t, t); } }
   else m.setBaseColorTexture(null);
 }
 for (const t of root.listTextures()) if (!t.getImage() || t.getMimeType() !== "image/webp") t.dispose();

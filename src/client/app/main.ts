@@ -11,7 +11,7 @@ import { auctionSheet, jobSheet, peopleSheet, raceSheet, uncleSheet } from "../u
 import { settingsSheet } from "../ui/settings.ts";
 import { $, closeAll, sheet, h, note, padMenus, pounds, sheetOpen, stamp } from "../ui/dom.ts";
 import { icon } from "../ui/icons.ts";
-import { ceiling, COST, has, HIDEOUTS, nextStep, STEP_NAMES, STEPS, todo, type News, type Step } from "../../shared/game/career.ts";
+import { ceiling, COST, has, HIDEOUTS, nextStep, room, STEP_NAMES, STEPS, todo, type News, type Step } from "../../shared/game/career.ts";
 import { blockers, nameOf, runs, type Coat } from "../../shared/game/cars.ts";
 import { eventOf, weatherAt } from "../../shared/game/events.ts";
 import { TALKS, type Rival } from "../../shared/game/story.ts";
@@ -143,6 +143,8 @@ function aim(): [string, string, [string, () => void]?] | null {
   if (!c.alive) return ["Everything is in place.", "The moment you worked for.", ["Turn the key", () => void turnKey()]];
   if (s.count.km < 1) return ["Drive it. You have earned it.", "The gate is open.", ["Drive out", () => freeDrive()]];
   if (s.count.sold === 0 && s.people.length) return ["Somebody is asking for a car.", "Sell this one, or keep it and race it.", ["Listen to them", () => people()]];
+  if (s.count.races === 0) return ["Your first race.", "Class D. Nobody there is fast.", ["To the races", () => races()]];
+  if (s.cars.length < room(s) && s.money >= 400 && s.cars.length < 2) return ["There is room for a second car.", "Four wrecks are waiting at the auction house.", ["To the auction", auctions]];
   return null;
 }
 
