@@ -1,5 +1,6 @@
 import worklet from "./engine.worklet.ts?worker&url";
 import type { EnginePlan } from "./engine.worklet.ts";
+import { Music, type Mood } from "./music.ts";
 import type { BodyId } from "../../shared/bodies.ts";
 import { part, SLOTS } from "../../shared/parts.ts";
 import type { Car } from "../../shared/game/cars.ts";
@@ -111,9 +112,13 @@ export class Sound {
     if (c.state !== "running") await c.resume().catch(() => undefined);
     this.master.gain.setTargetAtTime(this.volumes.all, c.currentTime, 0.12);
     this.ready = true;
+    this.music = new Music(c, this.groups.music); this.music.play(this.mood); setInterval(() => { if (!document.hidden) this.music!.fill(); }, 150);
     for (const f of this.waiting.splice(0)) f();
   }
 
+  music: Music | null = null; private mood: Mood = "off";
+  /** What the radio plays. It starts as soon as the browser allows sound. */
+  radio(m: Mood) { this.mood = m; this.music?.play(m); }
   volume(g: Group | "all", v: number) {
     this.volumes[g] = v;
     if (!this.ctx) return;
@@ -149,7 +154,7 @@ export class Sound {
       case "wash": this.source(n.white, this.filter("bandpass", 2600, 0.5, mix(0.5))); this.source(n.grit, this.filter("highpass", 1500, 0.5, mix(0.6))); break;
       case "sand": { const f = this.filter("bandpass", 1900, 1.1, mix(0.8)); this.source(n.white, f); tune = (t) => f.frequency.setTargetAtTime(1300 + 1700 * t, at(), 0.04); break; }
       case "grind": { const g = mix(0.16), a = osc("sawtooth", 212, g), b = osc("sawtooth", 427, g); this.source(n.white, this.filter("bandpass", 3900, 1.4, mix(0.5))); tune = (t) => { a.frequency.setTargetAtTime(236 - 44 * t, at(), 0.05); b.frequency.setTargetAtTime(470 - 80 * t, at(), 0.05); }; break; }
-      case "weld": { const buzz = mix(0.0); osc("square", 100, buzz); buzz.gain.value = 0.05; this.source(n.grit, this.filter("highpass", 900, 0.7, mix(2.4))); this.source(n.white, this.filter("bandpass", 3200, 0.8, mix(0.13))); break; }
+      case "weld": { const buzz = mix(0.0); osc("square", 100, buzz); buzz.gain.value = 0.05; this.source(n.grit, this.filter("highpass", 900, 0.7, mix(1.5))); this.source(n.white, this.filter("bandpass", 3200, 0.8, mix(0.13))); break; }
       case "spray": this.source(n.white, this.filter("highpass", 3400, 0.4, mix(0.42))); break;
       case "polish": { const g = this.filter("lowpass", 900, 0.6, mix(0.34)), a = osc("triangle", 96, g); osc("sawtooth", 191, mix(0.10, g)); this.source(n.white, this.filter("bandpass", 1500, 0.6, mix(0.12))); tune = (t) => a.frequency.setTargetAtTime(92 + 26 * t, at(), 0.05); break; }
       case "crank": { const g = mix(0.0), lfo = osc("sine", 5.4, g.gain); void lfo; g.gain.value = 0.12; const sh = this.filter("lowpass", 1300, 1, g); osc("sawtooth", 118, sh); osc("square", 59, sh); this.source(n.white, this.filter("bandpass", 900, 1, mix(0.10))); break; }
