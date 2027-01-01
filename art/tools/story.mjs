@@ -24,7 +24,7 @@ async function work(step, id) {
   const t = await p.evaluate(() => new Promise((f) => { const w = game.work; let t = 0; const t0 = performance.now(), k = () => { for (let i = 0; i < 12 && game.work === w; i++) { w.frame(1 / 30); t += 1 / 30; } const e = [...document.querySelectorAll(".task .enamel")].find((x) => /Good enough/.test(x.textContent) && !x.disabled && !x.hidden); if (e && w.progress > 0.93) e.click(); if (game.work !== w) f(t); else if (performance.now() - t0 > 60000) f(-t); else requestAnimationFrame(k); }; k(); }));
   await p.keyboard.up("Space"); T.work += Math.abs(t); if (t < 0) { await p.keyboard.press("Escape"); await say(`STUCK: ${step} did not end`); return false; } await p.waitForTimeout(700); void id; return true;
 }
-async function key() { await p.waitForSelector(".enamel.red", { timeout: 8000 }); const k = await p.locator(".enamel.red").boundingBox(); await p.mouse.move(k.x + 20, k.y + 20); await p.mouse.down(); await p.waitForTimeout(3600); await p.mouse.up(); await p.waitForTimeout(900); await click(".task .tape"); await p.waitForTimeout(800); T.work += 8; }
+async function key() { await p.waitForSelector(".enamel.red:visible", { timeout: 8000 }); const k = await p.locator(".enamel.red:visible").boundingBox(); await p.mouse.move(k.x + 20, k.y + 20); await p.mouse.down(); await p.waitForTimeout(3600); await p.mouse.up(); await p.waitForTimeout(900); await click(".task .tape"); await p.waitForTimeout(800); T.work += 8; }
 /** Somebody is at the wheel until the paper with the result lies there. */
 async function drive(kind) {
   await p.waitForFunction(() => game.where === "road", null, { timeout: 60000 }); await p.waitForTimeout(400);
