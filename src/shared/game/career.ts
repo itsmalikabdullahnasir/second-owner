@@ -166,7 +166,7 @@ const carOf = (s: State, id: string): Car => {
 };
 const fresh = (s: State): State => ({ ...s, shelf: copy(s.shelf), tools: [...s.tools], people: copy(s.people), talk: copy(s.talk), secrets: [...s.secrets], count: { ...s.count }, best: copy(s.best), steps: { ...s.steps }, pages: [...s.pages], finds: [...s.finds], heard: [...s.heard], waiting: [...s.waiting], spots: [...s.spots], entered: s.entered && { ...s.entered }, lots: [...s.lots], jobs: [...s.jobs], gone: [...s.gone] });
 const pay = (s: State, sum: number, why = "You can not afford that.") => { if (s.money < sum) no(why); s.money -= sum; };
-const write = (car: Car, e: Entry) => { car.log.push(e); if (car.log.length > 70) { const k = car.log.findIndex((x) => x.day >= 0 && (x.kind === "race" || x.kind === "repair")); car.log.splice(k < 0 ? 1 : k, 1); } };
+export const write = (car: Car, e: Entry) => { car.log.push(e); if (car.log.length > 70) { const k = car.log.findIndex((x) => x.day >= 0 && (x.kind === "race" || x.kind === "repair")); car.log.splice(k < 0 ? 1 : k, 1); } };
 const say = (list: readonly string[], d: Dice, p = 0) => d.pick(list).replace("{p}", p.toLocaleString("en-GB"));
 const spend = (s: State, hours: number) => { s.hour = Math.min(23, s.hour + hours); };
 
@@ -203,7 +203,7 @@ function morning(s: State, d: Dice) {
   while (s.people.length < want) s.people.push(newCustomer(d, `p${s.next++}`, s.day, s.rep, s.cars));
 }
 
-function hurt(car: Car, h: Harmed) {
+export function hurt(car: Car, h: Harmed) {
   car.km = Math.round((car.km + clamp(h.km, 0, 400)) * 10) / 10;
   const wearBy = (slot: Slot, k: number) => { const f = car.parts[slot]; f.c = Math.round(clamp(f.c - k * part(f.id).wear, 3) * 10) / 10; };
   const km = clamp(h.km, 0, 400);
@@ -319,7 +319,7 @@ function work(s: State, a: Extract<Action, { t: "work" }>, d: Dice, news: News[]
 function act(s: State, a: Action, news: News[]) {
   const d = dice(s);
   switch (a.t) {
-    case "name": s.name = a.name.replace(/[^\p{L}\p{N} .'-]/gu, "").trim().slice(0, 18) || "You"; return;
+    case "name": s.name = clean(a.name, 18).replace(/[^\p{L}\p{N} .'-]/gu, "").trim() || "You"; return;
     case "heard": s.waiting = s.waiting.filter((x) => x !== a.id); if (!s.heard.includes(a.id)) s.heard.push(a.id); return;
     case "work": work(s, a, d, news); return;
     case "start": {
