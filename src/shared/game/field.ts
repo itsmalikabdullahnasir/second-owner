@@ -1,4 +1,4 @@
-import { fits, PARTS, STANDARD, type Slot } from "../parts.ts";
+import { fits, PARTS, worksPart, type Slot } from "../parts.ts";
 import { gradeOf, lookOf, specOf, type Car } from "./cars.ts";
 import { LIMIT, type Letter, type Opponent } from "./events.ts";
 import { makeCar } from "./make.ts";
@@ -15,7 +15,7 @@ export function rivalCar(o: Pick<Opponent, "name" | "body" | "tune" | "colour">,
   for (let round = 0; round < 8; round++) {
     slots.forEach((slot, k) => {
       const list = PARTS.filter((p) => p.slot === slot && fits(p, car.body)).filter((p) => !["tyres-old", "tyres-rain", "tyres-gravel", "tyres-drift"].includes(p.id)).sort((a, b) => a.price - b.price), at = Math.max(0, Math.min(list.length - 1, Math.round((tune - k * 0.025) * (list.length - 1))));
-      car.parts[slot] = { id: tune > 0.02 && at > 0 ? list[at].id : STANDARD[slot], c: 92 };
+      car.parts[slot] = { id: tune > 0.02 && at > 0 ? list[at].id : worksPart(slot, car.body), c: 92 };
     });
     if (tyres) car.parts.tyres = { id: tyres, c: 92 };
     if (gradeOf(car).score <= LIMIT[grade]) break;

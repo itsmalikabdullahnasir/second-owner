@@ -6,7 +6,7 @@ import { EVENTS, fieldOf, LIMIT } from "../src/shared/game/events.ts";
 import { rivalCar } from "../src/shared/game/field.ts";
 import { Dice } from "../src/shared/game/random.ts";
 import { PARTS, SLOTS, STANDARD } from "../src/shared/parts.ts";
-import { BODIES } from "../src/shared/bodies.ts";
+import { BODIES, BODY_IDS } from "../src/shared/bodies.ts";
 
 describe("hundreds of lives", () => {
   for (const h of HABITS) it(h.name, () => {
@@ -74,7 +74,7 @@ describe("parts", () => {
   it("no combination breaks the car", () => {
     const d = new Dice(4), base = newCareer(1).cars[0];
     for (let k = 0; k < 3000; k++) {
-      const body = d.pick(["minnow", "corrin", "drover", "kestrel"] as const), car: Car = { ...structuredClone(base), body };
+      const body = d.pick(BODY_IDS), car: Car = { ...structuredClone(base), body };
       for (const slot of SLOTS) { const l = PARTS.filter((p) => p.slot === slot && (!p.fits || p.fits.includes(body))); car.parts[slot] = { id: d.pick(l).id, c: d.int(3, 100) }; }
       car.setup = { final: d.int(-10, 10), height: d.int(-40, 40), front: d.int(-10, 10), rear: d.int(-10, 10), bias: d.int(-10, 10), tyres: d.int(-10, 10), wing: d.int(0, 10) };
       const s = specOf(car), numbers = JSON.stringify(s); expect(numbers).not.toMatch(/null|NaN/);

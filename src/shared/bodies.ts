@@ -1,6 +1,7 @@
 import type { Spec } from "./vehicle.ts";
 
-export type BodyId = "minnow" | "corrin" | "drover" | "kestrel";
+export const BODY_IDS = ["minnow", "corrin", "drover", "kestrel", "stoat", "brawler", "rook"] as const;
+export type BodyId = (typeof BODY_IDS)[number];
 
 export interface BodySheet {
   id: BodyId;
@@ -15,6 +16,10 @@ export interface BodySheet {
   /** What a good one costs. */
   value: number;
   taste: string[];
+  /** What the factory fitted that other cars have to buy, as slot and part. */
+  works?: Record<string, string>;
+  /** How a new one left the factory: paint, stripes, rims. */
+  coat?: { colour: string; finish: "gloss" | "matt" | "metallic"; stripe: "none" | "twin" | "single" | "side" | "band" | "claw"; stripeColour: string; rim: string };
 }
 
 const sheet = (mass: number, size: [number, number, number]) =>
@@ -59,6 +64,39 @@ export const BODIES: Record<BodyId, BodySheet> = {
       gears: [3.15, 2.05, 1.48, 1.14, 0.92], reverse: 3.1, final: 3.94, shiftTime: 0.30, clutch: 420, diff: 0.35,
       brake: 6700, bias: 0.58, spring: [31000, 42000], bump: [2100, 2700], rebound: [3700, 4700], bar: [14000, 10000], travel: 0.12, rest: [0.27, 0.27],
       grip: [1.06, 1.12], peak: [0.10, 0.13], slide: 0.76, tread: 0.55, loose: 0.1, designLoad: 2750, steer: 0.55, drag: 0.60, lift: [-0.08, -0.16], roll: 1,
+    },
+  },
+  stoat: {
+    id: "stoat", maker: "Tarn", name: "Stoat Turbo", years: [1985, 1990], line: "Four driven wheels, one bad temper.", hull: [0.87, 0.45, 1.90, 0.74], value: 17500, taste: ["fast", "small", "tough"],
+    works: { wheels: "wheels-five" }, coat: { colour: "#e9e8e2", finish: "gloss", stripe: "side", stripeColour: "#a3271f", rim: "#e9e8e2" },
+    spec: {
+      mass: 1080, inertia: sheet(1080, [1.72, 1.25, 3.8]), cg: 0.49, a: 1.07, b: 1.34, track: 1.51, radius: 0.315, drive: "all",
+      torque: [[900, 108], [2200, 142], [3600, 168], [5000, 166], [6200, 149], [6900, 122]], idle: 900, redline: 6900, engineInertia: 0.15, engineDrag: 22, boost: 0.36, lag: 0.95,
+      gears: [3.4, 2.15, 1.48, 1.12, 0.88], reverse: 3.3, final: 4.10, shiftTime: 0.34, clutch: 400, diff: 0.32,
+      brake: 5600, bias: 0.64, spring: [31000, 28500], bump: [2100, 1900], rebound: [3700, 3400], bar: [9000, 10500], travel: 0.17, rest: [0.32, 0.32],
+      grip: [0.99, 1.00], peak: [0.11, 0.15], slide: 0.82, tread: 0.75, loose: 0.75, designLoad: 2650, steer: 0.60, drag: 0.70, lift: [0.02, -0.06], roll: 1,
+    },
+  },
+  brawler: {
+    id: "brawler", maker: "Colter", name: "Brawler 5.7", years: [1969, 1974], line: "You do not drive it. You hold on and make suggestions.", hull: [0.93, 0.40, 2.36, 0.70], value: 23500, taste: ["classic", "fast", "loud"],
+    works: { wheels: "wheels-slot" }, coat: { colour: "#5a2340", finish: "metallic", stripe: "twin", stripeColour: "#e6dcc2", rim: "#c9ccce" },
+    spec: {
+      mass: 1540, inertia: sheet(1540, [1.87, 1.15, 4.7]), cg: 0.51, a: 1.27, b: 1.48, track: 1.55, radius: 0.342, drive: "rear",
+      torque: [[700, 372], [1600, 452], [2800, 486], [3800, 466], [4800, 402], [5500, 322]], idle: 740, redline: 5500, engineInertia: 0.40, engineDrag: 48, boost: 0, lag: 0.8,
+      gears: [2.78, 1.93, 1.36, 1.0], reverse: 2.9, final: 3.31, shiftTime: 0.46, clutch: 760, diff: 0.40,
+      brake: 5500, bias: 0.66, spring: [33000, 29000], bump: [2200, 1900], rebound: [3900, 3400], bar: [12000, 4500], travel: 0.17, rest: [0.335, 0.335],
+      grip: [0.93, 0.97], peak: [0.13, 0.18], slide: 0.86, tread: 0.7, loose: 0.35, designLoad: 3800, steer: 0.60, drag: 0.82, lift: [0.13, 0.05], roll: 1,
+    },
+  },
+  rook: {
+    id: "rook", maker: "Varga", name: "Rook R", years: [1990, 1992], line: "Built for racing. The number plate was the rulebook's idea.", hull: [0.90, 0.40, 2.13, 0.66], value: 46000, taste: ["fast", "rare", "loud"],
+    works: { spoiler: "spoiler-wing", wheels: "wheels-mesh", brakes: "brakes-vented" }, coat: { colour: "#d8591c", finish: "gloss", stripe: "claw", stripeColour: "#f4ecd8", rim: "#f4ecd8" },
+    spec: {
+      mass: 1170, inertia: sheet(1170, [1.77, 1.2, 4.3]), cg: 0.46, a: 1.27, b: 1.30, track: 1.53, radius: 0.318, drive: "rear",
+      torque: [[900, 168], [2200, 224], [3800, 262], [5600, 284], [7200, 274], [8200, 238]], idle: 980, redline: 8200, engineInertia: 0.13, engineDrag: 30, boost: 0, lag: 0.5,
+      gears: [3.35, 2.24, 1.66, 1.30, 1.05], reverse: 3.2, final: 3.82, shiftTime: 0.24, clutch: 520, diff: 0.45,
+      brake: 6200, bias: 0.61, spring: [40000, 38000], bump: [2700, 2600], rebound: [4700, 4500], bar: [16000, 11000], travel: 0.13, rest: [0.285, 0.285],
+      grip: [1.09, 1.12], peak: [0.10, 0.145], slide: 0.82, tread: 0.55, loose: 0.15, designLoad: 2900, steer: 0.60, drag: 0.70, lift: [-0.06, -0.06], roll: 1,
     },
   },
 };

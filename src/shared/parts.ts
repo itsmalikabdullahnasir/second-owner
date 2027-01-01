@@ -1,4 +1,4 @@
-import type { BodyId } from "./bodies.ts";
+import { BODIES, type BodyId } from "./bodies.ts";
 import { torqueAt, type Spec } from "./vehicle.ts";
 
 export const SLOTS = ["engine", "head", "camshaft", "carb", "turbo", "exhaust", "radiator", "flywheel", "gearbox", "diff", "brakes", "bias", "springs", "dampers", "bars", "tyres", "wheels", "bonnet", "bumpers", "glass", "spoiler", "seats", "cage", "wheel", "battery", "lamps"] as const;
@@ -61,8 +61,8 @@ export const PARTS: Part[] = [
   P("carb", "carb-twin", "Twin carburettors", "Meridian", 480, 3, "Two mouths. Tune them like a violin.", power(1.05, 1.09), { sound: { rough: 0.1 } }),
   P("carb", "carb-inject", "Fuel injection", "Meridian", 1450, 4, "The nineties have arrived.", power(1.09, 1.12)),
   P("turbo", "turbo-none", "No turbo", "Works", 0, 0, "Nothing to break."),
-  P("turbo", "turbo-small", "Small turbo", "Sirocco", 1500, 14, "Wakes early, tired early.", (s, c) => { s.boost = 0.28 * c; s.lag = 0.45; }, { wear: 1.5, sound: { whistle: 0.4 } }),
-  P("turbo", "turbo-big", "Large turbo", "Sirocco", 3300, 21, "Nothing, nothing, nothing, everything.", (s, c) => { s.boost = 0.62 * c; s.lag = 1.25; s.clutch *= 1.25; }, { wear: 2.2, sound: { whistle: 0.9 } }),
+  P("turbo", "turbo-small", "Small turbo", "Sirocco", 1500, 14, "Wakes early, tired early.", (s, c) => { s.boost = Math.max(s.boost * 1.12, 0.28 * c); s.lag = Math.min(s.lag, 0.45); }, { wear: 1.5, sound: { whistle: 0.4 } }),
+  P("turbo", "turbo-big", "Large turbo", "Sirocco", 3300, 21, "Nothing, nothing, nothing, everything.", (s, c) => { s.boost = Math.max(s.boost * 1.2, 0.62 * c); s.lag = 1.25; s.clutch *= 1.25; }, { wear: 2.2, sound: { whistle: 0.9 } }),
   P("exhaust", "exhaust-std", "Standard exhaust", "Works", 95, 0, "The neighbours approve."),
   P("exhaust", "exhaust-sport", "Sports exhaust", "Brazen", 290, -4, "Louder than it is fast, but a bit of both.", power(1.02, 1.05), { sound: { loud: 0.35, rough: 0.2 }, look: { pipe: "twin" } }),
   P("exhaust", "exhaust-race", "Straight pipe", "Brazen", 620, -11, "The neighbours have moved.", power(1.02, 1.09), { sound: { loud: 0.8, rough: 0.5 }, look: { pipe: "wide" } }),
@@ -144,6 +144,9 @@ export const isPart = (id: string) => byId.has(id);
 export const fits = (p: Part, body: BodyId) => !p.fits || p.fits.includes(body);
 /** The part a car leaves the factory with. */
 export const STANDARD: Record<Slot, string> = Object.fromEntries(SLOTS.map((s) => [s, s === "tyres" ? "tyres-std" : PARTS.find((p) => p.slot === s)!.id])) as Record<Slot, string>;
+
+/** The part this very car leaves the factory with. */
+export const worksPart = (slot: Slot, body: BodyId): string => BODIES[body].works?.[slot] ?? STANDARD[slot];
 
 /** Standard weights that a mid-engined car puts elsewhere. */
 export const placeOf = (slot: Slot, body: BodyId): [number, number] => (body === "kestrel" && (slot === "engine" || slot === "head" || slot === "camshaft" || slot === "carb" || slot === "turbo") ? [-0.75, 0.5] : PLACE[slot]);

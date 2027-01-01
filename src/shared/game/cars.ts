@@ -45,7 +45,7 @@ export const FACTORY = (): Setup => ({ final: 0, height: 0, front: 0, rear: 0, b
 
 export type Finish = "gloss" | "matt" | "metallic";
 export interface Sticker { kind: string; colour: string; side: "L" | "R" | "T"; x: number; y: number; size: number; turn: number; text?: string }
-export interface Coat { colour: string; finish: Finish; stripe: "none" | "twin" | "single" | "side" | "band"; stripeColour: string; rim: string; stickers: Sticker[]; name: string }
+export interface Coat { colour: string; finish: Finish; stripe: "none" | "twin" | "single" | "side" | "band" | "claw"; stripeColour: string; rim: string; stickers: Sticker[]; name: string }
 
 export type EntryKind = "built" | "sold" | "repair" | "crash" | "win" | "lost" | "race" | "trade" | "note" | "start" | "story" | "bet" | "paint";
 export interface Entry { day: number; year?: number; kind: EntryKind; by: string; text: string; price?: number }
@@ -134,7 +134,7 @@ export const runs = (car: Car) => blockers(car).length === 0;
 
 /** The day's demand for one kind of car, between 0.9 and 1.12. */
 export function demand(body: BodyId, day: number): number {
-  const k = { minnow: 0.3, corrin: 1.9, drover: 3.4, kestrel: 5.1 }[body];
+  const k = { minnow: 0.3, corrin: 1.9, drover: 3.4, kestrel: 5.1, stoat: 2.6, brawler: 4.3, rook: 0.9 }[body];
   return 1.01 + 0.07 * Math.sin(day * 0.31 + k) + 0.04 * Math.sin(day * 0.83 + k * 2.3);
 }
 
@@ -224,8 +224,8 @@ export function lookOf(car: Car) {
   const look: Record<string, unknown> = { rim: "steel", rimColour: car.coat.rim, plate: car.plate };
   for (const slot of SLOTS) Object.assign(look, part(car.parts[slot].id).look);
   const e = car.parts.engine.id;
-  look.engine = e === "engine-six" || (car.body === "corrin" && e !== "engine-v8") || (car.body === "kestrel") ? "six" : e === "engine-v8" || car.body === "drover" ? "eight" : "four";
-  look.turbo = car.parts.turbo.id !== "turbo-none";
+  look.engine = e === "engine-six" || (car.body === "corrin" && e !== "engine-v8") || (car.body === "kestrel") || (car.body === "rook" && e !== "engine-v8") ? "six" : e === "engine-v8" || car.body === "drover" || car.body === "brawler" ? "eight" : "four";
+  look.turbo = car.parts.turbo.id !== "turbo-none" || (car.body === "stoat" && !["engine-six", "engine-v8"].includes(e));
   look.lamps = car.parts.lamps.id === "lamps-rally";
   return look as { rim: string; rimColour: string; plate: string; engine: string; turbo: boolean; lamps: boolean; spoiler?: string; seats?: string; bonnet?: string; bumpers?: string; wheel?: string; cage?: boolean; pipe?: string };
 }

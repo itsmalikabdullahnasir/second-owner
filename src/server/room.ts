@@ -226,7 +226,7 @@ export class Room extends DurableObject<Env> {
   private ask(s: Sale) { const l = s.lots[s.k]; return s.price ? s.price + Math.max(10, Math.round((s.price * 0.06) / 10) * 10) : l.start; }
   private startSale() {
     const r = this.r!, d = new Dice(crypto.getRandomValues(new Uint32Array(1))[0]);
-    const lots = [0, 1, 2].map((k) => { const car = makeCar(d, `l${k}`, d.pick((["minnow", "drover", "corrin", "kestrel"] as const).slice(0, k === 2 ? 4 : 3)), d.between(0.1, 0.7), 1), value = worth(car, 1); return { car, start: Math.max(40, Math.round((value * 0.35) / 10) * 10), bidders: d.shuffle(BIDDERS).slice(0, 2).map((b) => ({ id: b.id, limit: Math.round((value * (b.habit + d.between(-b.spread, b.spread))) / 10) * 10 })) }; });
+    const lots = [0, 1, 2].map((k) => { const car = makeCar(d, `l${k}`, d.pick((["minnow", "drover", "corrin", "stoat", "brawler", "kestrel", "rook"] as const).slice(0, k === 2 ? 7 : 4)), d.between(0.1, 0.7), 1), value = worth(car, 1); return { car, start: Math.max(40, Math.round((value * 0.35) / 10) * 10), bidders: d.shuffle(BIDDERS).slice(0, 2).map((b) => ({ id: b.id, limit: Math.round((value * (b.habit + d.between(-b.spread, b.spread))) / 10) * 10 })) }; });
     r.sale = { no: r.no++, phase: "look", k: 0, of: 3, lots, seen: {}, price: 0, top: "", until: Date.now() + 35_000, said: [], selling: false }; this.set("look", 35_000);
   }
   private say(s: Sale, t: string) { s.said.push(t); if (s.said.length > 5) s.said.shift(); }

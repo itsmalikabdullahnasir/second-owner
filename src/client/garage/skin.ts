@@ -221,6 +221,20 @@ export function drawDecals(model: CarModel, coat: Design) {
   if (coat.stripe === "single") x.fillRect(0, y0.T + L * 0.40, W, L * 0.20);
   if (coat.stripe === "side") for (const s of ["L", "R"] as const) { x.fillRect(0, rows(s) + L * (1 - 0.40 / 1.8 - 0.05), W, L * 0.055); x.fillRect(0, rows(s) + L * (1 - 0.40 / 1.8 + 0.02), W, L * 0.018); }
   if (coat.stripe === "band") for (const s of ["L", "R", "T"] as const) { x.save(); x.beginPath(); x.rect(0, rows(s), W, L); x.clip(); const z = s === "L" ? 0.60 : 0.40; x.transform(1, 0, s === "T" ? 0 : s === "L" ? 0.35 : -0.35, 1, 0, 0); x.fillRect(W * z - (s === "T" ? 0 : (s === "L" ? 0.35 : -0.35) * (rows(s) + L * 0.4)), rows(s), W * 0.055, L); x.fillRect(W * (z + (s === "L" ? -0.045 : 0.075)) - (s === "T" ? 0 : (s === "L" ? 0.35 : -0.35) * (rows(s) + L * 0.4)), rows(s), W * 0.018, L); x.restore(); }
+  // Three torn strokes that run up from the rear wheel and over the roof, each shorter than the last.
+  if (coat.stripe === "claw") for (const s of ["L", "R", "T"] as const) {
+    x.save(); x.beginPath(); x.rect(0, rows(s), W, L); x.clip(); x.translate(0, rows(s));
+    // On the picture of the left side the nose points the other way than on the two others.
+    const way = s === "L" ? -1 : 1, mid = s === "L" ? W : 0;
+    for (let k = 0; k < 3; k++) {
+      const at = 0.225 + k * 0.085, lean = 0.20, wide = 0.040 - k * 0.006, X = (u: number) => mid + way * u * W;
+      x.beginPath();
+      if (s === "T") { const cut = 0.10 + k * 0.05; for (const e of [0, 1]) { const y = (v: number) => L * (e ? 1 - v : v); x.moveTo(X(at + lean * 0.62), y(0)); x.lineTo(X(at + lean * 0.62 + wide * 1.5), y(0)); x.lineTo(X(at + lean * 1.05 + wide * 0.9), y(0.5 - cut)); x.lineTo(X(at + lean * 1.05 + wide * 0.35), y(0.5 - cut)); x.closePath(); } }
+      else { x.moveTo(X(at - 0.02), L * (0.93 - k * 0.06)); x.lineTo(X(at + wide * 0.5), L * (0.97 - k * 0.06)); x.lineTo(X(at + lean * 0.62 + wide * 1.5), 0); x.lineTo(X(at + lean * 0.62), 0); x.closePath(); }
+      x.fill();
+    }
+    x.restore();
+  }
   for (const k of coat.stickers) {
     x.save(); x.beginPath(); x.rect(0, rows(k.side), W, L); x.clip();
     x.translate(W * (0.5 + k.x * 0.5), rows(k.side) + L * (0.5 + k.y * 0.5)); x.rotate(k.turn); const r = L * 0.32 * k.size; x.fillStyle = x.strokeStyle = k.colour; sticker(x, k.kind, r, k.text ?? "", k.colour); x.restore();

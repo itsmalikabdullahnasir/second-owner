@@ -12,8 +12,15 @@ export type Once = "stamp" | "paper" | "coin" | "clunk" | "bolt" | "hammer" | "t
 
 /** How an engine is built, for the ear. */
 export function enginePlan(body: BodyId, engine = "engine-std", parts: string[] = []): EnginePlan {
+  const own = !["engine-v8", "engine-six"].includes(engine);
+  // The three late arrivals have voices of their own: a howl, a thunder and a hiss.
+  const voice: Partial<Record<BodyId, EnginePlan>> = {
+    rook: { fire: [0, 0.163, 0.337, 0.5, 0.663, 0.837], bank: [0, 0, 0, 1, 1, 1], pipe: 1.62, loud: 0.42, rough: 0.09, whistle: 0, deep: 1.18 },
+    brawler: { fire: [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875], bank: [0, 1, 1, 0, 1, 0, 0, 1], pipe: 3.5, loud: 0.34, rough: 0.24, whistle: 0, deep: 0.58 },
+    stoat: { fire: [0, 0.246, 0.5, 0.754], bank: [0, 0, 0, 0], pipe: 1.45, loud: 0.26, rough: 0.16, whistle: 0.55, deep: 0.98 },
+  };
   const kind = engine === "engine-v8" ? "eight" : engine === "engine-six" || ((body === "corrin" || body === "kestrel") && engine !== "engine-v8") ? "six" : "four";
-  const p: EnginePlan = kind === "eight" ? { fire: [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875], bank: [0, 1, 0, 0, 1, 0, 1, 1], pipe: 2.9, loud: 0.22, rough: 0.16, whistle: 0, deep: 0.72 }
+  const p: EnginePlan = own && voice[body] ? voice[body] : kind === "eight" ? { fire: [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875], bank: [0, 1, 0, 0, 1, 0, 1, 1], pipe: 2.9, loud: 0.22, rough: 0.16, whistle: 0, deep: 0.72 }
     : kind === "six" ? { fire: [0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6], bank: body === "kestrel" ? [0, 1, 0, 1, 0, 1] : [0, 0, 0, 0, 0, 0], pipe: body === "kestrel" ? 1.25 : 2.5, loud: body === "kestrel" ? 0.3 : 0.14, rough: 0.05, whistle: 0, deep: body === "kestrel" ? 1.35 : 1 }
       : { fire: [0, 0.252, 0.5, 0.748], bank: [0, 0, 0, 0], pipe: body === "drover" ? 2.7 : 1.9, loud: 0.1, rough: body === "drover" ? 0.2 : 0.09, whistle: 0, deep: body === "drover" ? 0.8 : 1.12 };
   for (const id of parts) { const s = part(id).sound; if (s) { p.loud += s.loud ?? 0; p.rough += s.rough ?? 0; p.whistle += s.whistle ?? 0; } }

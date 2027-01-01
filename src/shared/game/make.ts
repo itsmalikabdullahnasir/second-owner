@@ -1,5 +1,5 @@
 import { BODIES, type BodyId } from "../bodies.ts";
-import { PARTS, SLOTS, STANDARD, type Slot } from "../parts.ts";
+import { PARTS, SLOTS, worksPart, type Slot } from "../parts.ts";
 import { clamp, FACTORY, newSkin, PANELS, type Car, type Coat, type Entry, type FaultKind, type Skin } from "./cars.ts";
 import type { Dice } from "./random.ts";
 
@@ -37,7 +37,6 @@ const LIVES: ((d: Dice) => string)[] = [
 const REPAIRS = ["New clutch", "New exhaust", "Brakes done all round", "Water pump, and a new hose", "Two new tyres, two later", "Left door replaced", "Battery", "Welding under the driver's feet", "Gearbox taken out and put back, better", "New timing belt, just in time"];
 const CRASHES = ["Slid into the harbour wall. Slowly.", "Met a cow on the farm road. Cow fine.", "Reversed into a bollard. Bollard fine.", "Went through a hedge near the airfield.", "Hit from behind at the ferry."];
 
-export const LIFE_START = { minnow: 1984, corrin: 1967, drover: 1978, kestrel: 1988 } as const;
 export const NOW = 1994;
 
 /** Makes a car with a past. `state` 0 is a wreck, 1 as good as new. */
@@ -57,7 +56,7 @@ export function makeCar(d: Dice, id: string, body: BodyId, state: number, day = 
     return [p, s];
   })) as Car["skin"];
   const parts = Object.fromEntries(SLOTS.map((slot) => {
-    let id2 = STANDARD[slot];
+    let id2 = worksPart(slot, body);
     if (state > 0.3 && d.chance(0.05)) { const other = PARTS.filter((p) => p.slot === slot && p.price < sheet.value * 0.22 && (!p.fits || p.fits.includes(body))); if (other.length) id2 = d.pick(other).id; }
     if (slot === "tyres" && state < 0.5) id2 = "tyres-old";
     return [slot, { id: id2, c: Math.round(clamp(100 - bad * d.between(20, 108), 3)) }];
