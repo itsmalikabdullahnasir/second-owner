@@ -4,7 +4,7 @@ A car restoring, dealing and racing game for the browser. You inherit your uncle
 
 **Every car has had a life.** Each one carries a paper log book with its owners, repairs, crashes, wins and prices. If a friend buys your car, they get the book too.
 
-**Play:** LINK
+**Play:** <https://second-owner.malikabdullahnasir5.workers.dev>
 
 Free, no sign-up, no adverts, nothing to buy. All money is game money.
 
@@ -77,4 +77,11 @@ Bet only with people you know. It is game money, but it may be your favourite ca
 
 ## Budgets
 
-MEASURED
+| | Limit | Measured |
+|---|---|---|
+| Download until the first screen | 5 MB | 4.9 MB |
+| Download until the first drive | 25 MB | 10.8 MB |
+| Frame rate, 1080p, strong laptop (RTX) on mains | 60 | 144 in the garage |
+| Frame rate, 1080p, built-in Iris Xe chip, automatic quality | 60 | **not met when measured:** 40 in the garage, 26 in a race with five cars |
+
+The last line was measured on a laptop running on battery in its "Silent" power plan, which slows the chip a lot. It was not measured on mains. Automatic quality makes the 3D picture smaller until it runs well enough.
