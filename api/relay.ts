@@ -21,7 +21,7 @@ const server = createServer(async (req, res) => {
 const wss = new WebSocketServer({ server, maxPayload: 65_536, perMessageDeflate: false, handleProtocols: () => "owner" });
 wss.on("connection", (near, req) => {
   const names = String(req.headers["sec-websocket-protocol"] ?? "").split(",").map((x) => x.trim()).filter((x) => /^[\w.-]{1,120}$/.test(x)), path = pathOf(req.url), wait: [Buffer, boolean][] = [];
-  if (!/^\/api\/room\/[A-Za-z]{5}$/.test(path)) return near.close(4004, "No such room.");
+  if (!/^\/api\/room\/[A-Za-z0-9]{5}$/.test(path)) return near.close(4004, "No such room.");
   const far = new WebSocket(ROOMS.replace("http", "ws") + path, names, { headers: { "x-relay": KEY, "x-from": from(req.headers) }, perMessageDeflate: false });
   const end = (to: WebSocket, code: number, why: Buffer | string) => { if (to.readyState <= WebSocket.OPEN) { if (code === 1000 || (code >= 3000 && code < 5000)) to.close(code, String(why)); else to.close(); } };
   near.on("message", (d, bin) => { if (far.readyState === WebSocket.OPEN) far.send(d as Buffer, { binary: bin }); else if (wait.length < 40) wait.push([d as Buffer, bin]); });
