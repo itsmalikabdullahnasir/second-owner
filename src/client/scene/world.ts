@@ -45,6 +45,7 @@ export const loadDome = (name: string): Promise<THREE.Texture> => {
 };
 
 export class WorldView {
+  private grass: THREE.InstancedMesh | null = null;
   scene = new THREE.Scene();
   weather: Weather = { wet: { value: 0 }, time: { value: 0 }, night: { value: 0 } };
   sun = new THREE.DirectionalLight(0xffffff, 3);
@@ -64,7 +65,7 @@ export class WorldView {
     v.lamps = b.lamps;
     v.ground = new GroundView(b.data, gc, gs, v.weather, quality.reach);
     v.scene.add(v.ground.group);
-    if (quality.grass) v.scene.add(grassMesh(v.ground.uniforms, quality.grass, quality.level === "high" ? 38 : 26));
+    if (quality.grass) v.scene.add((v.grass = grassMesh(v.ground.uniforms, quality.grass, quality.level === "high" ? 38 : 26)));
     const walls = kitMaterial(wc, ws, v.weather);
     for (const k of b.kits) {
       const g = new THREE.BufferGeometry();
@@ -122,6 +123,7 @@ export class WorldView {
   update(camera: THREE.Camera, focus: THREE.Vector3, dt: number) {
     this.weather.time.value += dt;
     this.ground.update(camera);
+    this.grass?.userData.update(camera);
     this.trees.update(camera);
     // Move the shadow in whole texels, so that its edges do not crawl.
     const texel = 68 / this.sun.shadow.mapSize.x;
@@ -135,7 +137,9 @@ export class WorldView {
     if (this.lights.length && night > 0.05) {
       const close = this.lamps.map((l) => ({ l, d: (l.x - focus.x) ** 2 + (l.z - focus.z) ** 2 })).sort((a, b) => a.d - b.d);
       this.lights.forEach((light, k) => { const c = close[k]; light.position.set(c.l.x, c.l.y, c.l.z); light.intensity = 90 * night * Math.max(0, 1 - Math.sqrt(c.d) / 75); });
-    } else for (const l of this.lights) l.intensity = 0;
+    }
+    // The weather is settled before a trip starts, so a lamp that is off by day costs nothing at all.
+    for (const l of this.lights) l.visible = night > 0.05;
   }
 }
 

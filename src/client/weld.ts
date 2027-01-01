@@ -42,15 +42,21 @@ function join(from: THREE.Object3D[], top: (o: THREE.Object3D) => boolean): Join
   return [...by].map(([material, list]) => { const mesh = new THREE.Mesh(shapeOf(list, top), material); mesh.castShadow = list[0].castShadow; mesh.receiveShadow = list[0].receiveShadow; mesh.renderOrder = list[0].renderOrder; return { from: list, shapes: list.map((o) => o.geometry), mesh }; });
 }
 
+/** Seen only through the windows: drawn without a shadow, and not at all on a car far away. */
+const INSIDE = ["cabin", "seats", "steering", "engine", "cage"];
+
 export function weld(model: CarModel, loose: readonly string[] = []) {
   if (model.reweld) return;
   const { root } = model, bench = new THREE.Group(); bench.matrixAutoUpdate = false; root.updateMatrixWorld(true);
   for (const [name, holder] of model.parts) if (!loose.includes(name)) bench.add(holder);
-  const top = (o: THREE.Object3D) => o === bench || o === root, joints = join(bench.children, top), body = new THREE.Group(); body.add(...joints.map((j) => j.mesh)); root.add(body);
+  const top = (o: THREE.Object3D) => o === bench || o === root, held = (yes: boolean) => [...model.parts].filter(([n, h]) => h.parent === bench && INSIDE.includes(n) === yes).map(([, h]) => h), within1 = join(held(true), top), joints = [...join(held(false), top), ...within1], body = new THREE.Group(); body.add(...joints.map((j) => j.mesh)); root.add(body);
+  for (const j of within1) j.mesh.castShadow = false; model.inside = within1.map((j) => j.mesh);
   for (const w of model.wheels) {
     const spin = w.userData.spin as THREE.Group, a = join([...spin.children], (o) => o === spin), still = w.children.filter((c) => c !== spin), b = join(still, (o) => o === w);
+    for (const j of [...a, ...b]) if (j.from[0].material !== model.materials.tyre && j.from[0].material !== model.materials.rubber) j.mesh.castShadow = false;
     spin.clear(); w.remove(...still); spin.add(...a.map((j) => j.mesh)); w.add(...b.map((j) => j.mesh));
   }
+  model.casters = []; root.traverse((o) => { if (o instanceof THREE.Mesh && o.castShadow) model.casters!.push(o); });
   /** After a dent: only what has changed is joined again. */
   model.reweld = () => { for (const j of joints) if (j.from.some((o, k) => o.geometry !== j.shapes[k])) { j.mesh.geometry.dispose(); j.mesh.geometry = shapeOf(j.from, top); j.shapes = j.from.map((o) => o.geometry); } };
   /** Puts the bench where the car stands, for everybody who measures on the pieces. */

@@ -22,7 +22,7 @@ export interface CarModel {
   paint: ReturnType<typeof carPaint>;
   materials: Record<string, THREE.Material>;
   /** Set once the pieces are joined, see weld.ts. */
-  reweld?: () => void; settle?: () => void; scrap?: () => void;
+  inside?: THREE.Mesh[]; casters?: THREE.Mesh[]; reweld?: () => void; settle?: () => void; scrap?: () => void;
 }
 
 /** What can be seen of the parts that are fitted. */

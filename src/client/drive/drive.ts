@@ -116,7 +116,7 @@ export class Drive {
 
   show(dt: number) {
     const blend = this.rest / DT, ground = (x: number, z: number) => this.sim.ground(x, z, this.point);
-    for (const c of this.cars) c.update(blend, ground);
+    for (const c of this.cars) { c.update(blend, ground); const far = c === this.me ? 0 : c.position.distanceTo(this.camera.camera.position), sun = far < (this.stage.quality.level === "high" ? 60 : this.stage.ease > 3 ? 11 : 20); for (const m of c.model.inside ?? []) m.visible = far < 22; for (const m of c.model.casters ?? []) m.castShadow = sun; }
     const w = this.stage.width / this.stage.height;
     if (this.camera.camera.aspect !== w) { this.camera.camera.aspect = w; this.camera.camera.updateProjectionMatrix(); }
     this.lightUp();

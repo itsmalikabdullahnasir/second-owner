@@ -50,9 +50,23 @@ export function grassMesh(uniforms: Record<string, THREE.IUniform>, count: numbe
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vBlade;").replace("#include <map_fragment>", "diffuseColor.rgb = vBlade;").replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal = normalize( vNormal );");
   };
   const mesh = new THREE.InstancedMesh(g, m, count), M = new THREE.Matrix4();
-  for (let k = 0; k < count; k++) { M.identity(); M.elements[0] = 0.75 + r() * 0.8; M.elements[4] = r() * 6.283; M.elements[12] = (r() - 0.5) * 2 * reach; M.elements[14] = (r() - 0.5) * 2 * reach; mesh.setMatrixAt(k, M); }
+  const all = new Float32Array(count * 4); for (let k = 0; k < count; k++) all.set([0.75 + r() * 0.8, r() * 6.283, (r() - 0.5) * 2 * reach, (r() - 0.5) * 2 * reach], k * 4);
+  const shapes = uniforms.shapes.value.image.data as Uint16Array, half = THREE.DataUtils.fromHalfFloat, out = mesh.instanceMatrix.array as Float32Array, span = reach * 2; M.identity(); for (let k = 0; k < count; k++) mesh.setMatrixAt(k, M);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
   mesh.onBeforeRender = (_r, _s, camera) => { at.value.set(camera.matrixWorld.elements[12], camera.matrixWorld.elements[14]); };
+  // Only tufts in front of the camera that stand on real grass are handed to the graphics card.
+  mesh.userData.update = (camera: THREE.PerspectiveCamera) => {
+    const e = camera.matrixWorld.elements, ex = e[12], ez = e[14], l = Math.hypot(e[8], e[10]) || 1, fx = -e[8] / l, fz = -e[10] / l, flat = Math.abs(e[9]) < 0.5, side = Math.tan((camera.fov * Math.PI) / 360) * camera.aspect * 1.25, far = reach * reach; let n = 0;
+    for (let k = 0; k < count; k++) {
+      const q = k * 4, x = all[q + 2] + span * Math.floor((ex - all[q + 2]) / span + 0.5), z = all[q + 3] + span * Math.floor((ez - all[q + 3]) / span + 0.5), dx = x - ex, dz = z - ez; if (dx * dx + dz * dz > far) continue;
+      if (flat) { const on = dx * fx + dz * fz; if (on < -1 || Math.abs(dx * fz - dz * fx) > on * side + 1.5) continue; }
+      const i = Math.floor((x + SIZE / 2) / CELL), j = Math.floor((z + SIZE / 2) / CELL); if (i < 0 || j < 0 || i >= N - 1 || j >= N - 1) continue;
+      const s = (j * N + i) * 4; if (Math.min(half(shapes[s + 2]), half(shapes[s + 3])) < 0.2) continue;
+      const o = n++ * 16; out[o] = all[q]; out[o + 4] = all[q + 1]; out[o + 12] = all[q + 2]; out[o + 14] = all[q + 3];
+    }
+    mesh.count = n; mesh.visible = n > 0; const b = mesh.instanceMatrix; b.clearUpdateRanges(); b.addUpdateRange(0, n * 16); b.needsUpdate = true;
+  };
   return mesh;
 }
