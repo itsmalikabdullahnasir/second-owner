@@ -204,7 +204,7 @@ export class Trip {
   private async startJob(job: Job) {
     const from = nearestRoad(this.land, ...STOPS[job.from].at), to = nearestRoad(this.land, ...STOPS[job.to].at), way = route(this.land, [from.x, from.z], [to.x, to.z]), long = lengthOf(way), limit = Math.max(job.seconds, Math.round(long / 13.5 + 18));
     const a = way[0], b = way[Math.min(way.length - 1, 2)], side = Math.min(1.8, from.half - 1.4), hd = Math.atan2(b[0] - a[0], b[1] - a[1]), begin: [number, number, number] = [a[0] - Math.cos(hd) * side, a[1] + Math.sin(hd) * side, hd];
-    this.drive.sim.place(this.drive.me.sim, ...begin); this.drive.show(0); if (job.kind === "tow") this.towed = await Towed.make((["minnow", "corrin"] as const)[job.from % 2], this.land, this.world.scene, this.drive.me);
+    this.drive.sim.place(this.drive.me.sim, ...begin); this.drive.show(0); if (job.kind === "tow") this.towed = await Towed.make((["minnow", "corrin"] as const)[job.from % 2], this.land, this.world.scene, this.drive.me); this.drive.camera.tail = this.towed ? 5.2 : 0;
     this.setWay([to.x, to.z]); this.flag = this.prop(beacon(this.land, to.x, to.z)) as THREE.Group; let left = limit, over = false, going = false, warned = false;
     this.hud.call(job.kind === "tow" ? "Bring them both home" : "One careful delivery", `To ${STOPS[job.to].name}. ${job.line}`, 5);
     this.mode = {

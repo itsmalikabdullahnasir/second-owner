@@ -15,6 +15,8 @@ export class DriveCamera {
   private far = 1;
   private time = 0;
   back = false;
+  /** Metres of something that hangs behind the car. */
+  tail = 0;
 
   hit(power: number) { this.jolt = Math.min(1, this.jolt + power * 0.18); }
   snap() { this.yaw = NaN; }
@@ -35,7 +37,7 @@ export class DriveCamera {
       if (Number.isNaN(this.yaw)) { this.yaw = wanted; this.height = v.position.y; this.far = 1; }
       this.yaw += wrap(wanted - this.yaw) * (1 - Math.exp(-dt * (3.4 + speed * 0.06)));
       this.height += (v.position.y - this.height) * (1 - Math.exp(-dt * 14));
-      const yaw = this.back ? this.yaw + Math.PI : this.yaw, d = hull[2] + 3.0 + speed * 0.012, h = hull[1] * 2 + 0.72;
+      const yaw = this.back ? this.yaw + Math.PI : this.yaw, d = hull[2] + 3.0 + speed * 0.012 + this.tail, h = hull[1] * 2 + 0.72 + this.tail * 0.3;
       const focus = P.set(v.position.x, this.height + hull[1] + 0.25, v.position.z);
       const dir = D.set(-Math.sin(yaw) * d, h - hull[1] - 0.05, -Math.cos(yaw) * d), far = dir.length();
       dir.normalize();
