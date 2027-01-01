@@ -17,14 +17,18 @@ function trackOf(id: string): Track | null {
   const t = { closed: true, count: l.bend.length, length: l.length, bend: real(l.bend, 1e4), y: real(l.y, 100), grip: real(l.grip, 100) } as unknown as Track; tracks.set(id, t); return t;
 }
 /** The hardest push at a speed, in metres a second squared, with the best gear always in. */
-export function pushAt(s: Spec, v: number, grip = 1): number {
+export const pushAt = (s: Spec, v: number, grip = 1) => engineAt(s, v, grip) - (s.drag * v * v * 0.6) / s.mass;
+/** The same before the wind takes its part. */
+export function engineAt(s: Spec, v: number, grip = 1): number {
   let best = 0;
   for (const ratio of s.gears) { const rpm = Math.max(s.idle * 1.6, (v / s.radius) * ratio * s.final * 9.549); if (rpm <= s.redline * 1.02) best = Math.max(best, (torqueAt(s, rpm) * (1 + s.boost) * ratio * s.final * 0.9) / s.radius); }
   const hold = Math.max(...s.grip) * grip * 9.81 * (s.drive === "all" ? 1 : 0.75);
-  return Math.min(best / s.mass, hold) - (s.drag * v * v * 0.6) / s.mass;
+  return Math.min(best / s.mass, hold);
 }
 /** The game's best drivers need 1.13 times this at least, on every circuit and in every car. This much is forgiven on top. */
 const MERCY = 0.97;
+/** The grip of the best piece of road on a circuit. */
+export const groundOfCircuit = (circuit: string) => { const t = trackOf(circuit); if (!t) return 1; let g = 0; for (const v of t.grip) g = Math.max(g, v); return g; };
 /** Seconds from the standing start to every point of the line, for as many laps. */
 export function schedule(s: Spec, circuit: string, laps: number, wet = 0): Float64Array {
   const t = trackOf(circuit); if (!t) return new Float64Array(1); const cap = speeds(t, s, wet), step = t.length / t.count, out = new Float64Array(t.count * laps + 1); let v = 1;

@@ -6,10 +6,10 @@ import { makeCar } from "../shared/game/make.ts";
 import { BIDDERS } from "../shared/game/people.ts";
 import { Dice } from "../shared/game/random.ts";
 import { empty, NOTHING, shown, sumOf, type Offer } from "../shared/online/deal.ts";
-import { leastTime } from "../shared/online/best.ts";
+import { groundOfCircuit, leastTime } from "../shared/online/best.ts";
 import { FASTEST, gates, REACH } from "../shared/online/gates.ts";
 import { SIZE, unpack } from "../shared/online/motion.ts";
-import { ENOUGH, look, watchOf, type Watch } from "../shared/online/watch.ts";
+import { ENOUGH, look, tooGood, watchOf, type Watch } from "../shared/online/watch.ts";
 import { LOAN, SEATS } from "../shared/online/talk.ts";
 import type { Ask, Goods, Member, RaceView, Runner, SaleView, TableView, Tell, View } from "../shared/online/talk.ts";
 import type { Card, Ledger } from "./ledger.ts";
@@ -168,7 +168,7 @@ export class Room extends DurableObject<Env> {
       case "give": { const x = c?.runners.find((q) => q.id === m.id); if (!c || !x || x.time || x.out || (c.phase !== "go" && c.phase !== "load")) return; x.out = "gave up"; if (c.phase === "load") await this.allLoaded(false); else await this.maybeClose(); break; }
       case "done": {
         const x = c?.runners.find((q) => q.id === m.id); if (!c || !x || c.phase !== "go" || x.time || x.out) return; x.harm = a.harm; const g = gates[c.circuit], need = g.at.length * c.laps, saw = (Date.now() - c.startAt) / 1000, time = Math.abs(a.time - saw) < 2.5 ? a.time : saw, tc = this.traceOf(m.id);
-        if (Math.max(x.gate, tc.gate) < need - 3) x.out = "left the course"; else if ((x.car && time < leastTime(x.car, c.circuit, c.laps, c.sky.wet)) || (tc.watch?.moments ?? 0) >= ENOUGH) x.out = "was faster than that car can go"; else { x.time = Math.round(time * 1000) / 1000; x.gate = need; if (!r.timers.last || r.timers.last > Date.now() + 90_000) { this.set("last", 90_000); c.until = r.timers.last; } }
+        if (Math.max(x.gate, tc.gate) < need - 3) x.out = "left the course"; else if ((x.car && time < leastTime(x.car, c.circuit, c.laps, c.sky.wet)) || (tc.watch?.moments ?? 0) >= ENOUGH || (tc.watch && tooGood(tc.watch))) x.out = "was faster than that car can go"; else { x.time = Math.round(time * 1000) / 1000; x.gate = need; if (!r.timers.last || r.timers.last > Date.now() + 90_000) { this.set("last", 90_000); c.until = r.timers.last; } }
         await this.maybeClose(); break;
       }
 
@@ -215,7 +215,7 @@ export class Room extends DurableObject<Env> {
   private moved(m: Member, data: ArrayBuffer, tr: Trace, now: number) {
     if (m.where === "garage" || data.byteLength !== SIZE) return; const q = unpack(data); if (!q) return; new DataView(data).setUint8(1, m.seat); const c = this.r!.race;
     if (m.where === "race" && c?.phase === "go" && now > c.startAt) {
-      const x = c.runners.find((v) => v.id === m.id); if (x?.car && !x.time && !x.out) look((tr.watch ??= watchOf(specOf(x.car))), q, now);
+      const x = c.runners.find((v) => v.id === m.id); if (x?.car && !x.time && !x.out) look((tr.watch ??= watchOf(specOf(x.car), groundOfCircuit(c.circuit))), q, now);
       const g = gates[c.circuit], n = g.at.length, need = n * c.laps, step = g.length / n;
       for (let k = 0; k < 9 && tr.gate + k < need; k++) { const p = g.at[(tr.gate + k) % n]; if (Math.hypot(p[0] - q.p[0], p[1] - q.p[2]) < REACH) { if ((now - tr.gateAt) / 1000 < ((k + 1) * step) / FASTEST / 1.6 - 1.2) break; tr.gate += k + 1; tr.gateAt = now; if (x) { x.gate = tr.gate; if (tr.gate % 6 === 0) void this.save(); } break; } }
     }
