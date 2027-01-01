@@ -135,7 +135,7 @@ export const HIDEOUTS: { id: string; name: string; at: [number, number]; body: B
 
 /** Twelve tin gulls that somebody hid all over the island. */
 export const GULLS: { id: string; at: [number, number] }[] = [
-  { id: "g1", at: [-196, -590] }, { id: "g2", at: [470, -560] }, { id: "g3", at: [182, -384] }, { id: "g4", at: [-400, -180] }, { id: "g5", at: [-836, -330] }, { id: "g6", at: [-648, 590] },
+  { id: "g1", at: [-199, -600] }, { id: "g2", at: [470, -560] }, { id: "g3", at: [182, -384] }, { id: "g4", at: [-400, -180] }, { id: "g5", at: [-836, -330] }, { id: "g6", at: [-648, 590] },
   { id: "g7", at: [-222, 330] }, { id: "g8", at: [420, 50] }, { id: "g9", at: [560, 272] }, { id: "g10", at: [745, 520] }, { id: "g11", at: [795, -380] }, { id: "g12", at: [40, 292] },
 ];
 
