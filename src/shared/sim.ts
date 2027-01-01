@@ -144,7 +144,8 @@ export class Sim {
       c.rigid.addTorque({ x: torque[0], y: torque[1], z: torque[2] }, true);
     }
     this.world.step(this.events);
-    for (const c of this.cars) this.read(c);
+    // The place of a ghost comes from its own driver. The physics must not put it back.
+    for (const c of this.cars) if (!c.ghost) this.read(c);
     this.events.drainContactForceEvents((e) => {
       const a = this.byCollider.get(e.collider1()), b = this.byCollider.get(e.collider2());
       const power = (e.totalForceMagnitude() * DT);

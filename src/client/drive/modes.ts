@@ -24,7 +24,7 @@ export interface Mode {
 const esc = (t: string) => t.replace(/[<>&]/g, "");
 export const nth = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 
-export interface Racer { view: CarView; name: string; colour: string; progress: Progress; pilot: Pilot | null; finish: number; best: number; lapAt: number; laps: number; stuck: number; out?: boolean }
+export interface Racer { view: CarView; name: string; colour: string; progress: Progress; pilot: Pilot | null; finish: number; best: number; lapAt: number; laps: number; stuck: number; out?: boolean; /** Driven by a friend: the room says when they are home. */ away?: boolean }
 export interface RaceResult { place: number; time: number; best: number; table: { name: string; time: number; me: boolean }[] }
 
 /** Laps against others, with red lamps, places and lap times. */
@@ -32,12 +32,18 @@ export class LapRace implements Mode {
   racers: Racer[] = []; me!: Racer; time = 0; phase: "lamps" | "race" | "over" = "lamps"; private lamp = -1; private wait = 0; private wrong = 0; private lost = 0; private signs: Signs; private limit: Float32Array; private go = 3 + 0.6 + Math.random() * 0.7; private late = 0;
   /** Online races are started by the room. */
   hold = false;
+  /** The clock of the room, in seconds since the start. */
+  clock: (() => number) | null = null;
+  onhome: (time: number) => void = () => undefined;
   trip: Trip; track: Track; laps: number; private end: (r: RaceResult) => void;
   constructor(trip: Trip, track: Track, laps: number, end: (r: RaceResult) => void) {
     this.trip = trip; this.track = track; this.laps = laps; this.end = end; this.signs = new Signs(trip.land, track, trip.store.settings.line); trip.world.scene.add(this.signs.group); this.limit = new Float32Array(0);
   }
+  /** Takes somebody up again who was away for a moment. */
+  resume(distance: number) { const t = this.track, k = Math.max(0, Math.round((distance / t.length) * t.count)) % t.count; this.trip.drive.sim.place(this.me.view.sim, t.x[k], t.z[k], Math.atan2(t.dx[k], t.dz[k])); this.me.progress.start(t.x[k], t.z[k], distance); this.me.laps = Math.floor(distance / t.length); }
   join(view: CarView, name: string, colour: string, slot: number, nature?: string): Racer {
-    const g = gridSlot(this.track, slot), progress = new Progress(this.track); this.trip.drive.sim.place(view.sim, g.x, g.z, g.heading); progress.start(g.x, g.z, g.distance);
+    const g = gridSlot(this.track, slot);
+    const progress = new Progress(this.track); this.trip.drive.sim.place(view.sim, g.x, g.z, g.heading); progress.start(g.x, g.z, g.distance);
     const pilot = nature ? new Pilot(view.sim, this.track, NATURES[nature] ?? NATURES.steady, rng(slot * 97 + Math.floor(Math.random() * 1e6)), this.trip.wet) : null; if (pilot) pilot.hold = true;
     const r: Racer = { view, name, colour, progress, pilot, finish: 0, best: 0, lapAt: 0, laps: 0, stuck: 0 }; this.racers.push(r);
     if (view === this.trip.drive.me) { this.me = r; this.limit = speeds(this.track, view.sim.car.spec, this.trip.wet).map((v) => v * 0.94) as Float32Array; }
@@ -54,11 +60,12 @@ export class LapRace implements Mode {
         this.wait += dt; const n = Math.min(3, Math.floor(this.wait)); if (n !== this.lamp) { this.lamp = n; hud.lamps.hidden = false; hud.lamps.innerHTML = [1, 2, 3].map((k) => `<i class="${k <= n ? "red" : ""}"></i>`).join(""); if (n) sound.play("lamp"); }
         if (this.wait > this.go) this.start();
       }
-    } else this.time += dt;
+    } else this.time = this.clock ? this.clock() : this.time + dt;
     for (const r of this.racers) {
       r.pilot?.think(dt, cars); const p = r.view.sim.body.position; if (this.phase === "lamps") continue;
       r.progress.update(p[0], p[2]);
       const lap = Math.floor(r.progress.distance / this.track.length);
+      if (r.away) { r.laps = Math.max(0, lap); continue; }
       if (lap > r.laps && !r.finish) {
         const t = this.time - r.lapAt; r.lapAt = this.time; r.laps = lap; r.best = r.best ? Math.min(r.best, t) : t;
         if (lap >= this.laps) { r.finish = this.time; if (r === this.me) this.done(); } else if (r === this.me) { hud.call(lap === this.laps - 1 ? "Last lap" : `Lap ${lap + 1}`, clock(t)); sound.play("bell"); this.trip.lastLap = lap === this.laps - 1; }
@@ -75,7 +82,7 @@ export class LapRace implements Mode {
   private put(s: SimCar, k: number) { const t = this.track, a = (Math.max(0, k) + t.count) % t.count, clear = this.racers.every((o) => o.view.sim === s || Math.hypot(o.view.sim.body.position[0] - t.x[a], o.view.sim.body.position[2] - t.z[a]) > 6), j = clear ? a : (a - 3 + t.count) % t.count; this.trip.drive.sim.place(s, t.x[j], t.z[j], Math.atan2(t.dx[j], t.dz[j])); }
   reset() { if (this.phase !== "race") return; this.put(this.me.view.sim, this.me.progress.k); this.lost = 0; this.trip.drive.camera.snap(); }
   private done() {
-    this.phase = "over"; const place = this.order.indexOf(this.me) + 1; this.trip.hud.call(place === 1 ? "First!" : nth(place), clock(this.me.finish), 3); sound.play(place <= 3 ? "good" : "bell"); if (place === 1) sound.play("horn", 0.5);
+    this.phase = "over"; const place = this.order.indexOf(this.me) + 1; this.trip.hud.call(place === 1 ? "First!" : nth(place), clock(this.me.finish), 3); sound.play(place <= 3 ? "good" : "bell"); if (place === 1) sound.play("horn", 0.5); this.onhome(this.me.finish);
     setTimeout(() => this.end(this.result(place)), 2600);
   }
   result(place: number): RaceResult { const me = this.me; return { place, time: me.finish, best: me.best, table: this.order.map((r) => ({ name: r.name, me: r === me, time: r.finish || (r.out ? 0 : Math.max(this.time, me.finish) * (this.total / Math.max(1, r.progress.distance))) })) }; }

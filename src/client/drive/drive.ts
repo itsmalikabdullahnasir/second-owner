@@ -35,6 +35,8 @@ export class Drive {
   onHit: ((h: Sim["hits"][number]) => void)[] = [];
   auto = false;
   private rest = 0;
+  /** Set when the trip is over. A car that is still being built must not enter a world that is gone. */
+  over = false;
   private tick = 0;
   private point: GroundPoint = { y: 0, nx: 0, ny: 1, nz: 0, surface: "asphalt", water: 0 };
   private lift = 0;
@@ -56,6 +58,7 @@ export class Drive {
   async add(look: Look, x: number, z: number, heading: number, mine = false, ghost = false): Promise<CarView> {
     const sheet = BODIES[look.body];
     const model: CarModel = await buildCar(look.body, look.coat, look.rim, mine ? 0 : Math.max(1, this.stage.quality.carLevel));
+    if (this.over) throw new Error("The trip is over.");
     let skin: SkinView | null = null;
     if (look.owned) {
       if (look.owned.dents.length) dentCar(model, look.owned.dents);
@@ -154,6 +157,7 @@ export class Drive {
   }
 
   dispose() {
+    this.over = true;
     this.world.headlight.intensity = 0;
     for (const c of [...this.cars]) c.dispose(this.world.scene);
     this.cars = [];
